@@ -37,10 +37,20 @@ let asr = null;
 let loaded = '';
 let device = 'wasm';
 
+function say(message, level = 'info') { postMessage({ type: 'log', message, level }); }
+
 async function hasWebGPU() {
 	try {
-		return !!(navigator.gpu && (await navigator.gpu.requestAdapter()));
-	} catch {
+		const adapter = navigator.gpu && (await navigator.gpu.requestAdapter());
+		if (!adapter) {
+			say(navigator.gpu ? 'WebGPU: no adapter available' : 'WebGPU: not offered by this browser');
+			return false;
+		}
+		const i = adapter.info || {};
+		say(`WebGPU adapter: ${[i.vendor, i.architecture, i.description].filter(Boolean).join(' ') || 'unknown'}, f16 ${adapter.features.has('shader-f16')}`);
+		return true;
+	} catch (err) {
+		say(`WebGPU check failed: ${err.message}`, 'warn');
 		return false;
 	}
 }
@@ -63,6 +73,7 @@ async function load(name, wantGpu) {
 	}
 	const preset = MODELS[name] ?? MODELS.base;
 	device = wantGpu && (await hasWebGPU()) ? 'webgpu' : 'wasm';
+	say(`model ${preset.id}, device ${device}, weights ${JSON.stringify(device === 'webgpu' ? preset.gpu : preset.cpu)}, multithread ${!!self.crossOriginIsolated}`);
 	postMessage({ type: 'stage', stage: 'download', device });
 	// Overall progress plus the file being fetched right now.
 	const progress_callback = (p) => {
@@ -83,6 +94,7 @@ async function load(name, wantGpu) {
 	} catch (err) {
 		if (device !== 'webgpu') throw err;
 		// Some GPUs lack a feature the model needs: fall back to the CPU.
+		say(`GPU load failed (${err.message}); falling back to the CPU`, 'warn');
 		device = 'wasm';
 		asr = await pipeline('automatic-speech-recognition', preset.id, {
 			device,

@@ -86,8 +86,19 @@
 
 <footer class="foot">
 	<a href="https://github.com/Le-Syl21/private-transcriber">GitHub</a>
+	<button id="log-open" class="linkish" data-i18n="log">Log</button>
 	<span>Whisper · Transformers.js</span>
 </footer>
+
+<section id="logpanel" class="logpanel" hidden aria-labelledby="log-title">
+	<div class="log-head">
+		<h2 id="log-title" data-i18n="logTitle">Log</h2>
+		<button id="log-copy" data-i18n="copy">Copy</button>
+		<button id="log-clear" data-i18n="clear">Clear</button>
+		<button id="log-close" data-i18n="close">Close</button>
+	</div>
+	<pre id="log" class="log"></pre>
+</section>
 
 <div id="loader" class="loader" hidden role="dialog" aria-modal="true" aria-labelledby="ld-title">
 	<div class="ld-card">
@@ -97,6 +108,7 @@
 		<p class="ld-row"><span id="ld-file"></span><span id="ld-bytes"></span></p>
 		<p id="ld-note" class="ld-note"></p>
 		<div class="ld-actions">
+			<button id="ld-log" class="quiet" data-i18n="log">Log</button>
 			<button id="ld-retry" hidden></button>
 			<button id="ld-hide" class="quiet"></button>
 		</div>

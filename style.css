@@ -256,6 +256,57 @@ main {
 
 .foot a { color: inherit; }
 
+/* Log: what the app did, for bug reports. */
+.linkish {
+	background: none;
+	border: 0;
+	padding: 0;
+	color: inherit;
+	text-decoration: underline;
+	cursor: pointer;
+	font-size: inherit;
+}
+
+.logpanel {
+	position: fixed;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	height: min(55vh, 520px);
+	background: var(--surface);
+	border-top: 1px solid var(--line);
+	display: flex;
+	flex-direction: column;
+	z-index: 20;
+	padding: 10px 16px env(safe-area-inset-bottom, 0);
+}
+
+.log-head { display: flex; align-items: center; gap: 8px; }
+
+.log-head h2 { font-size: 1rem; margin: 0 auto 0 0; }
+
+.log-head button {
+	border: 1px solid var(--line);
+	background: transparent;
+	border-radius: 8px;
+	padding: 3px 12px;
+	cursor: pointer;
+}
+
+.log {
+	flex: 1;
+	overflow: auto;
+	margin: 8px 0 10px;
+	font: 12px/1.5 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+	color: var(--muted);
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.log .err { color: var(--rec); }
+
+.log .warn { color: #c98a00; }
+
 /* Loading screen: what is being fetched or prepared, and how far along. */
 .loader {
 	position: fixed;

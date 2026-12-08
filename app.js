@@ -5,6 +5,43 @@
 const SR = 16000; // Whisper's sample rate
 const FRAME = 480; // 30 ms analysis frames
 const $ = (id) => document.getElementById(id);
+const VERSION = '0.2.0';
+
+// ---------------------------------------------------------------------------
+// Log: everything the app does, readable from the footer and the loading
+// screen, to understand a problem on someone else's machine. It stays in
+// memory only; nothing is sent.
+// ---------------------------------------------------------------------------
+
+const logLines = [];
+function log(msg, level = 'info') {
+	const line = { t: new Date().toISOString().slice(11, 23), msg: String(msg), level };
+	logLines.push(line);
+	if (logLines.length > 2000) logLines.shift();
+	if (level === 'error') console.error(msg);
+	const box = document.getElementById('log');
+	if (box && !document.getElementById('logpanel').hidden) {
+		const atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+		box.append(logEl(line));
+		if (atEnd) box.scrollTop = box.scrollHeight;
+	}
+}
+function logEl(line) {
+	const div = document.createElement('div');
+	div.textContent = `${line.t}  ${line.msg}`;
+	if (line.level !== 'info') div.className = line.level === 'error' ? 'err' : 'warn';
+	return div;
+}
+function logText() {
+	return [`Private Transcriber ${VERSION} · ${navigator.userAgent}`, ...logLines.map((l) => `${l.t} ${l.level === 'info' ? ' ' : l.level === 'error' ? 'E' : 'W'} ${l.msg}`)].join('\n');
+}
+function openLog() {
+	$('log').replaceChildren(...logLines.map(logEl));
+	$('logpanel').hidden = false;
+	$('log').scrollTop = $('log').scrollHeight;
+}
+addEventListener('error', (e) => log(`page error: ${e.message} (${e.filename?.split('/').pop()}:${e.lineno})`, 'error'));
+addEventListener('unhandledrejection', (e) => log(`unhandled: ${e.reason?.message || e.reason}`, 'error'));
 
 // ---------------------------------------------------------------------------
 // Words
@@ -33,7 +70,7 @@ const TEXT = {
 		ldAgainIn: 'Trying again in a few seconds…', ldAgain: 'Try again', ldHide: 'Continue in the background',
 		ldNote: 'Only the model is downloaded; your audio is never sent anywhere.',
 		ldMic: 'The microphone starts as soon as the model is ready.', ldWaiting: '{n} piece(s) waiting, written once the model is ready.',
-		ldFrom: 'from the cache', ldCancel: 'Cancel',
+		ldFrom: 'from the cache', ldCancel: 'Cancel', log: 'Log', logTitle: 'Log (stays on this device)', close: 'Close',
 	},
 	fr: {
 		local: '100 % sur ton appareil', start: 'Démarrer', stop: 'Arrêter', copy: 'Copier', clear: 'Effacer',
@@ -58,7 +95,7 @@ const TEXT = {
 		ldAgainIn: 'Nouvel essai dans quelques secondes…', ldAgain: 'Réessayer', ldHide: 'Continuer en arrière-plan',
 		ldNote: 'Seul le modèle est téléchargé ; ton audio n\u2019est jamais envoyé nulle part.',
 		ldMic: 'Le micro démarre dès que le modèle est prêt.', ldWaiting: '{n} morceau(x) en attente, écrits dès que le modèle est prêt.',
-		ldFrom: 'depuis le cache', ldCancel: 'Annuler',
+		ldFrom: 'depuis le cache', ldCancel: 'Annuler', log: 'Journal', logTitle: 'Journal (reste sur cet appareil)', close: 'Fermer',
 	},
 };
 const LANG = (navigator.language || 'en').toLowerCase().startsWith('fr') ? 'fr' : 'en';
@@ -95,6 +132,7 @@ if (qp.get('language')) $('language').value = qp.get('language');
 for (const id of ['gpu', 'model', 'language', 'task']) {
 	$(id).addEventListener('change', () => {
 		store.set(id, id === 'gpu' ? $(id).checked : $(id).value);
+		log(`setting ${id} → ${id === 'gpu' ? $(id).checked : $(id).value}`);
 		if (id === 'gpu' || id === 'model') loadModel();
 	});
 }
@@ -187,8 +225,13 @@ function unloop(text) {
 }
 
 function addSegment(text, start, end) {
+	const raw = text;
 	text = unloop(text);
-	if (phantom(text)) return;
+	if (text !== raw.trim()) log('repeated words removed from a piece', 'warn');
+	if (phantom(text)) {
+		if (text) log(`dropped a phantom sentence: "${text.slice(0, 60)}"`, 'warn');
+		return;
+	}
 	segments.push({ start, end, text });
 	save();
 	const box = $('transcript');
@@ -259,6 +302,8 @@ const jobs = new Map(); // id -> job sent
 
 let started = false; // something was asked of the model this visit
 let loadTries = 0;
+let loadStart = 0;
+const filesSeen = new Set();
 let pendingMic = false; // microphone granted, waiting for the model
 
 function loadModel() {
@@ -270,6 +315,8 @@ function loadModel() {
 	}
 	wanted = key;
 	ready = false;
+	loadStart = performance.now();
+	log(`loading model ${$('model').value} (${$('gpu').checked ? 'GPU wanted' : 'CPU'})`);
 	showLoader();
 	worker.postMessage({ type: 'load', model: $('model').value, gpu: $('gpu').checked, local: qp.has('localmodels') });
 }
@@ -311,8 +358,11 @@ $('ld-retry').onclick = () => {
 
 worker.onmessage = (e) => {
 	const m = e.data;
-	if (m.type === 'stage') {
+	if (m.type === 'log') {
+		log(`worker: ${m.message}`, m.level || 'info');
+	} else if (m.type === 'stage') {
 		device = m.device;
+		log(`stage ${m.stage} on ${m.device} (${((performance.now() - loadStart) / 1000).toFixed(1)} s)`);
 		$('ld-retry').hidden = true;
 		if (m.stage === 'download') {
 			loaderTask(t('ldDownload'), false);
@@ -329,16 +379,27 @@ worker.onmessage = (e) => {
 		setStatus(t('downloading', { p: Math.floor(m.progress), mb: Math.round(m.total / 1e6) }));
 		$('ld-fill').style.width = `${m.progress}%`;
 		$('ld-bytes').textContent = `${Math.floor(m.progress)} % · ${mb(m.loaded)} / ${mb(m.total)} MB`;
+		if (m.progress >= 99.9 && !filesSeen.has('*all')) {
+			filesSeen.add('*all');
+			log(`all files in: ${mb(m.total)} MB after ${((performance.now() - loadStart) / 1000).toFixed(1)} s`);
+		}
 		if (m.progress >= 99.9) {
 			// Files are in; building the model on the device takes a moment.
 			loaderTask(t('ldCompile', { d: device === 'webgpu' ? t('gpuName') : t('cpuName') }), true);
 			$('ld-file').textContent = '';
 		}
 	} else if (m.type === 'file') {
+		if (!m.done && !filesSeen.has(m.file)) {
+			filesSeen.add(m.file);
+			log(`downloading ${m.file} (${mb(m.total)} MB)`);
+		}
+		if (m.done) log(`file ready: ${m.file}`);
 		if (!m.done) $('ld-file').textContent = `${m.file.split('/').pop()} · ${mb(m.loaded)} / ${mb(m.total)} MB`;
 	} else if (m.type === 'retry') {
+		log(`network error on ${m.file}, retry ${m.attempt}/4`, 'warn');
 		loaderTask(t('ldRetry', { f: m.file, n: m.attempt }), true);
 	} else if (m.type === 'loadfail') {
+		log(`model load failed: ${m.message}`, 'error');
 		wanted = '';
 		ready = false;
 		setProgress(null);
@@ -353,6 +414,8 @@ worker.onmessage = (e) => {
 			$('ld-retry').hidden = false;
 		}
 	} else if (m.type === 'ready') {
+		log(`model ready: ${m.model} on ${m.device} in ${((performance.now() - loadStart) / 1000).toFixed(1)} s`);
+		filesSeen.clear();
 		ready = true;
 		loadTries = 0;
 		loaderHidden = false;
@@ -373,6 +436,7 @@ worker.onmessage = (e) => {
 			// How long the model takes per second of audio (lower is faster).
 			const ratio = m.ms / (1000 * (job.audio.length / SR));
 			speed = speed === null ? ratio : speed * 0.7 + ratio * 0.3;
+			log(`${job.final ? 'piece' : 'draft'} ${(job.audio.length / SR).toFixed(1)} s → ${Math.round(m.ms)} ms (×${ratio.toFixed(2)}), ${m.text.length} chars, ${queue.length} waiting`);
 		}
 		if (job?.final) {
 			addSegment(m.text, job.start, job.end);
@@ -390,6 +454,7 @@ worker.onmessage = (e) => {
 		if (!job?.file || fileTotal) idleStatus();
 		pump();
 	} else if (m.type === 'error') {
+		log(`transcription error: ${m.message}`, 'error');
 		busy = false;
 		jobs.delete(m.id);
 		setProgress(null);
@@ -559,6 +624,7 @@ class Segmenter {
 let recording = false;
 let ctx = null, stream = null, node = null, wake = null;
 const seg = new Segmenter((audio, start, end, serial) => {
+	log(`piece cut at ${short(start)}: ${(end - start).toFixed(1)} s`);
 	queue.push({ audio, start, end, serial });
 	pump();
 }, 20);
@@ -591,10 +657,12 @@ async function startMic() {
 		stream = await navigator.mediaDevices.getUserMedia({
 			audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
 		});
-	} catch {
+	} catch (e) {
+		log(`microphone refused or missing: ${e.name} ${e.message}`, 'error');
 		setStatus(t('noMic'));
 		return;
 	}
+	log(`microphone granted: ${stream.getAudioTracks()[0]?.label || 'unnamed'}`);
 	if (!ready) {
 		// Listen only once the model can keep up; the loading screen says so.
 		pendingMic = true;
@@ -628,6 +696,7 @@ async function beginCapture() {
 		seg.push(rs.run(block));
 	};
 	recording = true;
+	log(`listening at ${ctx.sampleRate} Hz, resampled to 16 kHz`);
 	$('mic').setAttribute('aria-pressed', 'true');
 	$('mic-label').textContent = t('stop');
 	try { wake = await navigator.wakeLock?.request('screen'); } catch { wake = null; }
@@ -635,6 +704,7 @@ async function beginCapture() {
 }
 
 function stopMic() {
+	log('microphone stopped');
 	recording = false;
 	seg.flush();
 	node?.port.close();
@@ -674,10 +744,12 @@ async function readFile(file) {
 		src.connect(off.destination);
 		src.start();
 		samples = (await off.startRendering()).getChannelData(0);
-	} catch {
+	} catch (e) {
+		log(`could not decode ${file.name}: ${e.message || e}`, 'error');
 		setStatus(t('fileBad'));
 		return;
 	}
+	log(`file ${file.name}: ${mb(file.size)} MB, ${(samples.length / SR).toFixed(1)} s of audio`);
 	const last = segments[segments.length - 1];
 	const pieces = [];
 	const cutter = new Segmenter((audio, start, end) => pieces.push({ audio, start, end, file: true }), 28);
@@ -685,6 +757,7 @@ async function readFile(file) {
 	cutter.push(samples);
 	cutter.flush();
 	fileTotal += pieces.length;
+	log(`file cut into ${pieces.length} pieces`);
 	queue.push(...pieces);
 	if (!ready) loaderNote();
 	idleStatus();
@@ -719,12 +792,16 @@ render();
 // several threads (see sw.js).
 if ('serviceWorker' in navigator) {
 	navigator.serviceWorker.register('sw.js').then(() => {
+		log('service worker registered');
 		// First visit: one reload makes the page cross-origin isolated (faster
 		// CPU path). Never while the visitor is already doing something: it
 		// would cut the downloads; the next visit is isolated anyway.
 		if (!crossOriginIsolated && navigator.serviceWorker.controller === null && !sessionStorage.getItem('pt.reloaded')) {
 			navigator.serviceWorker.ready.then(() => {
-				if (started) return;
+				if (started) {
+					log('isolation reload skipped: work already started (the next visit will be isolated)', 'warn');
+					return;
+				}
 				sessionStorage.setItem('pt.reloaded', '1');
 				location.reload();
 			});
@@ -737,3 +814,18 @@ if (new URLSearchParams(location.search).has('autotest')) {
 	window.__pt = { segments: () => segments, status: () => $('status').textContent };
 	addEventListener('load', () => setTimeout(startMic, 500));
 }
+
+// ---------------------------------------------------------------------------
+// Log panel buttons and the start-up facts worth knowing
+// ---------------------------------------------------------------------------
+
+$('log-open').onclick = openLog;
+$('ld-log').onclick = openLog;
+$('log-close').onclick = () => { $('logpanel').hidden = true; };
+$('log-clear').onclick = () => { logLines.length = 0; $('log').replaceChildren(); };
+$('log-copy').onclick = async () => {
+	try { await navigator.clipboard.writeText(logText()); log('log copied to the clipboard'); } catch (e) { log(`copy failed: ${e.message}`, 'warn'); }
+};
+log(`Private Transcriber ${VERSION}, ${navigator.language}, ${navigator.hardwareConcurrency || '?'} threads, memory ${navigator.deviceMemory ?? '?'} GB`);
+log(`WebGPU ${'gpu' in navigator ? 'present' : 'absent'}, cross-origin isolated ${crossOriginIsolated}, service worker ${navigator.serviceWorker?.controller ? 'active' : 'not yet'}`);
+log(`settings: model ${$('model').value}, GPU ${$('gpu').checked}, language ${$('language').value}, output ${$('task').value}`);

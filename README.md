@@ -1,8 +1,10 @@
 # Private Transcriber
 
-<img src=".github/flags/gb.svg" height="14" alt="GB"> [English](#english) | <img src=".github/flags/fr.svg" height="14" alt="FR"> [Français](#français)
+<img src=".github/flags/gb.svg" height="14" alt="GB"> [English](#english) | <img src=".github/flags/fr.svg" height="14" alt="FR"> [Français](#francais)
 
 **[Open the app / Ouvrir l'appli](https://le-syl21.github.io/private-transcriber/)**
+
+<a id="english"></a>
 
 ## <img src=".github/flags/gb.svg" height="14" alt="GB"> English
 
@@ -19,6 +21,9 @@ is no server, no account, nothing to install.
 - **Offline**: the first time, the speech model (Whisper) is downloaded from
   Hugging Face and kept by your browser. After that the app works without a
   connection, and it can be installed like an app.
+- **Log**: the Log link at the bottom (also on the loading screen) shows
+  what the app did step by step; copy it into a bug report. It stays on
+  your device.
 - **Graphics card**: with WebGPU (recent Chrome, Edge and others) the
   transcription runs on the GPU; otherwise on the processor.
 
@@ -50,6 +55,8 @@ Whisper through [Transformers.js](https://github.com/huggingface/transformers.js
 and adds the cross-origin isolation headers that let the CPU path use
 several threads on static hosts such as GitHub Pages.
 
+<a id="francais"></a>
+
 ## <img src=".github/flags/fr.svg" height="14" alt="FR"> Français
 
 De la voix au texte, entièrement dans ton navigateur. Appuie sur le bouton,
@@ -65,6 +72,9 @@ ton appareil : pas de serveur, pas de compte, rien à installer.
 - **Hors ligne** : la première fois, le modèle de reconnaissance (Whisper)
   est téléchargé depuis Hugging Face et gardé par ton navigateur. Ensuite
   l'appli marche sans connexion, et peut s'installer comme une application.
+- **Journal** : le lien Journal en bas de page (et sur l'écran de
+  chargement) montre ce que fait l'appli étape par étape ; copie-le dans un
+  rapport de bug. Il reste sur ton appareil.
 - **Carte graphique** : avec WebGPU (Chrome, Edge récents et d'autres) la
   transcription tourne sur la carte graphique, sinon sur le processeur.
 
