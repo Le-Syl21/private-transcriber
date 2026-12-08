@@ -256,6 +256,45 @@ main {
 
 .foot a { color: inherit; }
 
+.foot .links { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+
+.about {
+	max-width: min(560px, calc(100% - 32px));
+	border: 1px solid var(--line);
+	border-radius: 16px;
+	background: var(--surface);
+	color: var(--ink);
+	padding: 22px 24px 18px;
+}
+
+.about::backdrop { background: rgb(0 0 0 / 0.4); }
+
+.about h2 { margin: 0 0 8px; font-size: 1.2rem; }
+
+.about h2 small { color: var(--muted); font-weight: 400; font-size: 0.85rem; }
+
+.about p { margin: 0 0 10px; }
+
+.thanks { margin: 0 0 12px; padding-left: 1.1em; display: flex; flex-direction: column; gap: 6px; font-size: 0.95rem; }
+
+.thanks a, .about-links a { color: var(--ready); }
+
+.about-links { font-size: 0.9rem; }
+
+.about form { display: flex; justify-content: flex-end; }
+
+.about form button, .reset-row button {
+	border: 1px solid var(--line);
+	background: transparent;
+	border-radius: 8px;
+	padding: 5px 14px;
+	cursor: pointer;
+}
+
+.reset-row { margin: 16px 0 0; font-size: 0.85rem; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+.reset-row .danger { color: var(--rec); border-color: color-mix(in srgb, var(--rec) 45%, var(--line)); }
+
 /* Log: what the app did, for bug reports. */
 .linkish {
 	background: none;
@@ -333,9 +372,61 @@ main {
 
 .ld-card h2 { margin: 0; font-size: 1.15rem; }
 
-.ld-task { margin: 0; color: var(--ink); }
+.ld-intro { margin: 0; color: var(--muted); font-size: 0.95rem; }
 
-.ld-bar { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
+/* The checklist: each line ticks itself in turn. */
+.steps { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+
+.steps li { display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: start; color: var(--muted); transition: color 0.3s; }
+
+.steps li div { display: flex; flex-direction: column; min-width: 0; }
+
+.steps li b { font-weight: 600; }
+
+.steps li small { font-size: 0.85rem; overflow-wrap: anywhere; white-space: pre-line; font-variant-numeric: tabular-nums; }
+
+.steps li small:empty { display: none; }
+
+.steps .mark {
+	width: 22px;
+	height: 22px;
+	margin-top: 1px;
+	border-radius: 50%;
+	border: 2px solid var(--line);
+	display: grid;
+	place-items: center;
+	transition: background 0.3s, border-color 0.3s;
+}
+
+.steps li.active { color: var(--ink); }
+
+.steps li.active .mark { border-color: var(--ready) transparent var(--ready) var(--ready); animation: spin 0.9s linear infinite; }
+
+.steps li.done { color: var(--ink); }
+
+.steps li.done .mark { background: var(--ready); border-color: var(--ready); animation: pop 0.3s ease-out; }
+
+.steps li.done .mark::after { content: ""; width: 9px; height: 5px; border: solid #fff; border-width: 0 0 2.5px 2.5px; transform: translateY(-1px) rotate(-45deg); }
+
+.steps li.fail { color: var(--ink); }
+
+.steps li.fail small { color: var(--rec); }
+
+.steps li.fail .mark { background: var(--rec); border-color: var(--rec); }
+
+.steps li.fail .mark::after { content: "!"; color: #fff; font-weight: 700; font-size: 0.8rem; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@keyframes pop { from { transform: scale(0.6); } to { transform: scale(1); } }
+
+.steps .ld-bar { margin-top: 6px; }
+
+.steps .bytes { margin-top: 2px; }
+
+.ld-actions button.go { background: var(--ready); border-color: var(--ready); color: #fff; padding: 6px 20px; }
+
+.ld-bar { height: 8px; border-radius: 5px; background: var(--line); overflow: hidden; }
 
 .ld-bar div { height: 100%; width: 0; background: var(--ready); transition: width 0.25s; }
 
@@ -379,4 +470,5 @@ main {
 @media (prefers-reduced-motion: reduce) {
 	.mic-btn, .progress div, .ld-bar div { transition: none; }
 	.ld-bar.busy div { animation: none; width: 100% !important; opacity: 0.5; }
+	.steps li.active .mark, .steps li.done .mark { animation: none; }
 }

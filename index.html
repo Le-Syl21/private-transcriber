@@ -80,15 +80,39 @@
 			<input type="file" id="file" accept="audio/*,video/*" hidden>
 			<span data-i18n="file">Or drop an audio or video file here (or click to pick one)</span>
 		</label>
+		<p class="reset-row"><button id="reset" class="danger" data-i18n="reset">Reset everything</button> <span data-i18n="resetNote">Deletes the downloaded models, the transcript and the settings from this browser.</span></p>
 		<p class="note" data-i18n="privacy">The first time, the model is downloaded from Hugging Face and kept by your browser; after that the app works offline. Your audio is never sent anywhere.</p>
 	</details>
 </main>
 
 <footer class="foot">
-	<a href="https://github.com/Le-Syl21/private-transcriber">GitHub</a>
-	<button id="log-open" class="linkish" data-i18n="log">Log</button>
-	<span>Whisper · Transformers.js</span>
+	<nav class="links">
+		<button id="about-open" class="linkish" data-i18n="about">About</button>
+		<button id="log-open" class="linkish" data-i18n="log">Log</button>
+		<a href="https://github.com/Le-Syl21/private-transcriber/issues" data-i18n="issues">Report a problem</a>
+		<a href="https://discord.gg/zq9UsGbm5G">Discord</a>
+		<a href="https://github.com/Le-Syl21/private-transcriber">GitHub</a>
+	</nav>
 </footer>
+
+<dialog id="about" class="about" aria-labelledby="about-title">
+	<h2 id="about-title">Private Transcriber <small id="about-version"></small></h2>
+	<p data-i18n="aboutLead">Speech to text that runs entirely on your device. It exists thanks to the people and projects below: thank you.</p>
+	<ul class="thanks">
+		<li><a href="https://github.com/openai/whisper">Whisper</a> <span data-i18n="tWhisper">, the speech recognition model, by Alec Radford and the OpenAI team (MIT licence)</span></li>
+		<li><a href="https://github.com/huggingface/transformers.js">Transformers.js</a> <span data-i18n="tTjs">, which runs the model in the browser, by Joshua Lochner (Xenova) and Hugging Face (Apache 2.0)</span></li>
+		<li><a href="https://onnxruntime.ai/">ONNX Runtime Web</a> <span data-i18n="tOrt">, the engine underneath, by Microsoft and its contributors (MIT)</span></li>
+		<li><a href="https://huggingface.co/onnx-community">onnx-community</a> <span data-i18n="tOnnx">, for converting Whisper to ONNX, and the Hugging Face Hub for hosting the models</span></li>
+		<li><a href="https://www.w3.org/TR/webgpu/">WebGPU</a>, <a href="https://webassembly.org/">WebAssembly</a> <span data-i18n="tWeb">and the Web Audio API: the W3C groups and browser teams who made the graphics card, near-native speed and the microphone reachable from a web page</span></li>
+		<li><a href="https://www.jsdelivr.com/">jsDelivr</a> <span data-i18n="tCdn">and</span> <a href="https://pages.github.com/">GitHub Pages</a> <span data-i18n="tHost">, which serve the app and its libraries for free</span></li>
+	</ul>
+	<p class="about-links">
+		<a href="https://github.com/Le-Syl21/private-transcriber/issues" data-i18n="issues">Report a problem</a> ·
+		<a href="https://discord.gg/zq9UsGbm5G" data-i18n="discord">Chat on Discord</a> ·
+		<a href="https://github.com/Le-Syl21/private-transcriber" data-i18n="source">Source code (MIT)</a>
+	</p>
+	<form method="dialog"><button data-i18n="close">Close</button></form>
+</dialog>
 
 <section id="logpanel" class="logpanel" hidden aria-labelledby="log-title">
 	<div class="log-head">
@@ -100,17 +124,25 @@
 	<pre id="log" class="log"></pre>
 </section>
 
-<div id="loader" class="loader" hidden role="dialog" aria-modal="true" aria-labelledby="ld-title">
+<div id="welcome" class="loader" hidden role="dialog" aria-modal="true" aria-labelledby="ld-title">
 	<div class="ld-card">
 		<h2 id="ld-title"></h2>
-		<p id="ld-task" class="ld-task"></p>
-		<div class="ld-bar"><div id="ld-fill"></div></div>
-		<p class="ld-row"><span id="ld-file"></span><span id="ld-bytes"></span></p>
+		<p class="ld-intro" data-i18n="wIntro">Speech to text, entirely on your device. Checking your machine and getting the model ready.</p>
+		<ul id="steps" class="steps">
+			<li data-step="browser"><span class="mark" aria-hidden="true"></span><div><b data-i18n="sBrowser">Browser</b><small></small></div></li>
+			<li data-step="gpu"><span class="mark" aria-hidden="true"></span><div><b data-i18n="sGpu">Graphics card</b><small></small></div></li>
+			<li data-step="cpu"><span class="mark" aria-hidden="true"></span><div><b data-i18n="sCpu">Processor and memory</b><small></small></div></li>
+			<li data-step="model"><span class="mark" aria-hidden="true"></span><div><b data-i18n="sModel">Model for this machine</b><small></small></div></li>
+			<li data-step="download"><span class="mark" aria-hidden="true"></span><div><b data-i18n="sDownload">Download (first time only)</b><small></small>
+				<div id="ld-bar" class="ld-bar" hidden><div id="ld-fill"></div></div><small id="ld-bytes" class="bytes"></small></div></li>
+			<li data-step="prepare"><span class="mark" aria-hidden="true"></span><div><b data-i18n="sPrepare">Preparing the model</b><small></small></div></li>
+			<li data-step="warmup"><span class="mark" aria-hidden="true"></span><div><b data-i18n="sWarmup">First trial run</b><small></small></div></li>
+		</ul>
 		<p id="ld-note" class="ld-note"></p>
 		<div class="ld-actions">
 			<button id="ld-log" class="quiet" data-i18n="log">Log</button>
-			<button id="ld-retry" hidden></button>
-			<button id="ld-hide" class="quiet"></button>
+			<button id="ld-retry" data-i18n="ldAgain" hidden>Try again</button>
+			<button id="ld-start" class="go" data-i18n="wStart" hidden>Start</button>
 		</div>
 	</div>
 </div>

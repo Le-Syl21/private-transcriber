@@ -6,23 +6,162 @@ import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transfo
 env.allowLocalModels = false;
 env.useBrowserCache = true;
 
-// Networks hiccup (and a page can be busy elsewhere): retry each download
-// a few times, waiting a little longer each time, before giving up.
+// Every download goes through here: it is logged with its URL and outcome
+// (HTTP code, or the browser's error), retried a few times with growing
+// waits, and redirected to our copy on GitHub when Hugging Face is blocked.
 const plainFetch = fetch.bind(self);
-env.fetch = async (url, init) => {
+const short = (u) => String(u).replace(/^https?:\/\//, '').replace(/\?.*$/, '');
+const errText = (err) => `${err?.name || 'Error'}: ${err?.message || err}`;
+
+async function logged(url, init) {
+	const range = new Headers(init?.headers).get('Range');
+	const t0 = performance.now();
+	try {
+		const res = await plainFetch(url, init);
+		const ms = Math.round(performance.now() - t0);
+		const size = res.headers.get('content-length');
+		const level = res.ok ? 'info' : res.status === 404 ? 'info' : 'warn';
+		say(`GET ${short(url)}${range ? ` [${range}]` : ''} → HTTP ${res.status}${res.statusText ? ' ' + res.statusText : ''}${size ? `, ${size} bytes` : ''}, ${ms} ms${res.redirected ? `, via ${short(res.url)}` : ''}${res.headers.get('x-amzn-waf-action') ? ', Hugging Face bot check' : ''}`, level);
+		return res;
+	} catch (err) {
+		say(`GET ${short(url)}${range ? ` [${range}]` : ''} → failed after ${Math.round(performance.now() - t0)} ms: ${errText(err)}`, 'warn');
+		throw err;
+	}
+}
+
+async function withRetry(url, init) {
 	const waits = [1000, 2500, 5000, 10000];
 	for (let attempt = 0; ; attempt++) {
+		let reason;
 		try {
-			const res = await plainFetch(url, init);
-			if ((res.status >= 500 || res.status === 429) && attempt < waits.length) throw new Error(`HTTP ${res.status}`);
-			return res;
+			const res = await logged(url, init);
+			if (!((res.status >= 500 || res.status === 429) && attempt < waits.length)) return res;
+			reason = `HTTP ${res.status}`;
 		} catch (err) {
 			if (attempt >= waits.length) throw err;
-			postMessage({ type: 'retry', file: String(url).split('/').pop(), attempt: attempt + 1 });
-			await new Promise((r) => setTimeout(r, waits[attempt]));
+			reason = errText(err);
+		}
+		postMessage({ type: 'retry', file: String(url).split('/').pop().replace(/\?.*$/, ''), url: short(url), attempt: attempt + 1, reason });
+		await new Promise((r) => setTimeout(r, waits[attempt]));
+	}
+}
+
+// Fallback copies of the models on GitHub Pages (repositories
+// private-transcriber-models, -small and -turbo; a Pages site is capped
+// near 1 GB). Each has a manifest.json listing its files; files over 90 MB
+// are stored in parts and joined back here.
+let mirrors = []; // base URLs, given by the page
+let useMirror = false; // Hugging Face found out of reach
+let manifests = null; // [{ base, files }]
+const BLOCKED = new Set([403, 405, 407, 451]);
+
+async function loadManifests() {
+	if (manifests) return manifests;
+	manifests = [];
+	for (const base of mirrors) {
+		try {
+			const res = await withRetry(base + 'manifest.json');
+			if (res.ok) manifests.push({ base, files: (await res.json()).files || {} });
+		} catch { /* logged */ }
+	}
+	say(`fallback copies available: ${manifests.map((m) => short(m.base)).join(', ') || 'none'}`);
+	return manifests;
+}
+
+function hfParts(url) {
+	const m = url.match(/^https:\/\/huggingface\.co\/([^/]+\/[^/]+)\/resolve\/[^/]+\/([^?]+)/);
+	return m ? { model: m[1], file: m[2], key: `${m[1]}/${m[2]}` } : null;
+}
+
+async function inMirror(key) {
+	for (const m of await loadManifests()) if (m.files[key]) return { base: m.base, entry: m.files[key] };
+	return null;
+}
+
+async function hasModel(id) {
+	for (const m of await loadManifests()) if (Object.keys(m.files).some((k) => k.startsWith(id + '/'))) return true;
+	return false;
+}
+
+async function mirrorFetch(hf, init) {
+	const found = await inMirror(hf.key);
+	if (!found) {
+		// Not in any copy (optional files such as processor_config.json).
+		say(`not in the fallback copies: ${hf.key}`);
+		return new Response('Not found', { status: 404 });
+	}
+	const url = found.base + hf.key;
+	const { entry } = found;
+	if (!entry.parts) return withRetry(url, init);
+	// Size probe (a one-byte range): answer from the manifest.
+	if (new Headers(init?.headers).get('Range') === 'bytes=0-0') {
+		return new Response(new Uint8Array(1), {
+			status: 206,
+			headers: { 'content-range': `bytes 0-0/${entry.size}`, 'content-length': '1', 'content-type': 'application/octet-stream' },
+		});
+	}
+	const dir = url.slice(0, url.lastIndexOf('/') + 1);
+	let next = 0;
+	let reader = null;
+	const body = new ReadableStream({
+		async pull(ctrl) {
+			for (;;) {
+				if (!reader) {
+					if (next >= entry.parts.length) return ctrl.close();
+					const part = dir + entry.parts[next++];
+					const res = await withRetry(part);
+					if (!res.ok) throw new Error(`HTTP ${res.status} on ${short(part)}`);
+					reader = res.body.getReader();
+				}
+				const { done, value } = await reader.read();
+				if (done) { reader = null; continue; }
+				ctrl.enqueue(value);
+				return;
+			}
+		},
+	});
+	return new Response(body, { status: 200, headers: { 'content-length': String(entry.size), 'content-type': 'application/octet-stream' } });
+}
+
+function switchToMirror(reason) {
+	if (useMirror) return;
+	useMirror = true;
+	say(`Hugging Face out of reach (${reason}): switching to the copies on GitHub`, 'warn');
+	postMessage({ type: 'mirror', reason });
+}
+
+env.fetch = async (input, init) => {
+	const url = String(input);
+	const hf = hfParts(url);
+	if (!hf || !mirrors.length) return withRetry(url, init);
+	if (useMirror) return mirrorFetch(hf, init);
+	let reason;
+	try {
+		const res = await logged(url, init);
+		if (!BLOCKED.has(res.status) && res.status < 500) return res;
+		reason = `HTTP ${res.status} on ${short(url)}`;
+	} catch (err) {
+		reason = `${errText(err)} on ${short(url)}`;
+	}
+	switchToMirror(reason);
+	return mirrorFetch(hf, init);
+};
+
+// Is Hugging Face reachable from here? Decides the source before the
+// model's files (and their precision) are chosen.
+async function probe(id) {
+	if (!mirrors.length) return;
+	if (!useMirror) {
+		const url = `https://huggingface.co/${id}/resolve/main/config.json`;
+		try {
+			const res = await logged(url, { headers: { Range: 'bytes=0-0' }, cache: 'no-store' });
+			if (BLOCKED.has(res.status) || res.status >= 500) switchToMirror(`HTTP ${res.status} on ${short(url)}`);
+		} catch (err) {
+			switchToMirror(`${errText(err)} on ${short(url)}`);
 		}
 	}
-};
+	if (useMirror && !(await hasModel(id))) throw Object.assign(new Error(`${id} is not in the fallback copies`), { notMirrored: true });
+}
 
 // Model presets. WebGPU prefers a full-precision encoder and a 4-bit
 // decoder; the CPU (WASM) path is fastest with 8-bit weights.
@@ -73,6 +212,11 @@ async function load(name, wantGpu) {
 	}
 	const preset = MODELS[name] ?? MODELS.base;
 	device = wantGpu && (await hasWebGPU()) ? 'webgpu' : 'wasm';
+	await probe(preset.id);
+	if (useMirror && device === 'wasm' && name === 'turbo') {
+		// The copy holds turbo for the graphics card only.
+		throw Object.assign(new Error('turbo on the processor is not in the fallback copies'), { notMirrored: true });
+	}
 	say(`model ${preset.id}, device ${device}, weights ${JSON.stringify(device === 'webgpu' ? preset.gpu : preset.cpu)}, multithread ${!!self.crossOriginIsolated}`);
 	postMessage({ type: 'stage', stage: 'download', device });
 	// Overall progress plus the file being fetched right now.
@@ -135,12 +279,16 @@ self.onmessage = (e) => {
 		try {
 			if (msg.type === 'load') {
 				self.__local = !!msg.local;
+				mirrors = msg.mirrors || [];
+				if (msg.useMirror && mirrors.length) useMirror = true;
 				try {
 					await load(msg.model, msg.gpu);
 				} catch (err) {
 					asr = null;
 					loaded = '';
-					postMessage({ type: 'loadfail', message: String(err?.message || err) });
+					const message = String(err?.message || err);
+					const hint = err?.notMirrored ? 'notMirrored' : /fetch|network|load failed/i.test(message) ? 'netBlocked' : /405|bot/i.test(message) ? 'hfCheck' : '';
+					postMessage({ type: 'loadfail', message, hint });
 				}
 			} else if (msg.type === 'run') await run(msg);
 		} catch (err) {

@@ -2,7 +2,7 @@
 // that make the page "cross-origin isolated" so the CPU path of ONNX
 // Runtime can use several threads (static hosts such as GitHub Pages
 // cannot send these headers themselves).
-const CACHE = 'private-transcriber-v3';
+const CACHE = 'private-transcriber-v5';
 // The library, pinned: kept for offline use like the app's own files.
 const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'worker.js', 'recorder-worklet.js',

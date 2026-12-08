@@ -2,7 +2,9 @@
 
 <img src=".github/flags/gb.svg" height="14" alt="GB"> [English](#english) | <img src=".github/flags/fr.svg" height="14" alt="FR"> [Français](#francais)
 
-**[Open the app / Ouvrir l'appli](https://le-syl21.github.io/private-transcriber/)**
+**[Open the app / Ouvrir l'appli](https://le-syl21.github.io/private-transcriber/)** ·
+[Report a problem / Signaler un problème](https://github.com/Le-Syl21/private-transcriber/issues) ·
+[Discord](https://discord.gg/zq9UsGbm5G)
 
 <a id="english"></a>
 
@@ -18,9 +20,14 @@ is no server, no account, nothing to install.
 - **Files too**: drop an audio or video file to transcribe it.
 - **Fix and export**: click any word to correct it, then copy the text or
   save it as TXT, SRT or VTT subtitles.
+- **Welcome screen**: it checks the browser, graphics card, processor and
+  memory, picks the model that suits the machine and downloads it, ticking
+  each step as it goes.
 - **Offline**: the first time, the speech model (Whisper) is downloaded from
   Hugging Face and kept by your browser. After that the app works without a
   connection, and it can be installed like an app.
+- **Reset**: one button in the settings deletes the downloaded models, the
+  transcript and the settings from the browser.
 - **Log**: the Log link at the bottom (also on the loading screen) shows
   what the app did step by step; copy it into a bug report. It stays on
   your device.
@@ -36,7 +43,9 @@ is no server, no account, nothing to install.
 
 What goes over the network, once: the app itself, the model files
 (huggingface.co), and Transformers.js with its ONNX Runtime engine
-(cdn.jsdelivr.net). The audio
+(cdn.jsdelivr.net). Where Hugging Face is blocked (company networks), the
+tiny, base and small models come from our copy on GitHub Pages instead
+([private-transcriber-models](https://github.com/Le-Syl21/private-transcriber-models)). The audio
 and the transcript stay on your device; the transcript is kept in your
 browser's storage until you press Clear.
 
@@ -69,9 +78,14 @@ ton appareil : pas de serveur, pas de compte, rien à installer.
 - **Fichiers aussi** : dépose un fichier audio ou vidéo pour le transcrire.
 - **Corriger et exporter** : clique sur un mot pour le corriger, puis copie
   le texte ou enregistre-le en TXT, ou en sous-titres SRT ou VTT.
+- **Écran d'accueil** : il vérifie le navigateur, la carte graphique, le
+  processeur et la mémoire, choisit le modèle adapté à la machine et le
+  télécharge, en cochant chaque étape au fur et à mesure.
 - **Hors ligne** : la première fois, le modèle de reconnaissance (Whisper)
   est téléchargé depuis Hugging Face et gardé par ton navigateur. Ensuite
   l'appli marche sans connexion, et peut s'installer comme une application.
+- **Réinitialiser** : un bouton dans les réglages supprime du navigateur les
+  modèles téléchargés, la transcription et les réglages.
 - **Journal** : le lien Journal en bas de page (et sur l'écran de
   chargement) montre ce que fait l'appli étape par étape ; copie-le dans un
   rapport de bug. Il reste sur ton appareil.
@@ -87,7 +101,11 @@ ton appareil : pas de serveur, pas de compte, rien à installer.
 
 Ce qui passe par le réseau, une seule fois : l'appli elle-même, les fichiers
 du modèle (huggingface.co), et Transformers.js avec son moteur ONNX Runtime
-(cdn.jsdelivr.net).
+(cdn.jsdelivr.net). Là où Hugging Face est bloqué (réseaux d'entreprise),
+les modèles viennent de nos copies sur GitHub Pages
+([tiny et base](https://github.com/Le-Syl21/private-transcriber-models),
+[small](https://github.com/Le-Syl21/private-transcriber-models-small),
+[turbo](https://github.com/Le-Syl21/private-transcriber-models-turbo)).
 L'audio et la transcription restent sur ton appareil ; la transcription est
 gardée dans le stockage du navigateur jusqu'à ce que tu cliques sur Effacer.
 
@@ -96,6 +114,21 @@ gardée dans le stockage du navigateur jusqu'à ce que tu cliques sur Effacer.
 N'importe quel serveur web statique convient, par exemple
 `python3 -m http.server` dans ce dossier, puis http://localhost:8000. Le
 micro demande `localhost` ou HTTPS.
+
+## Thanks / Merci
+
+Private Transcriber stands on the work of others; thank you to all of them.
+Private Transcriber repose sur le travail d'autres personnes ; merci à elles.
+
+- [Whisper](https://github.com/openai/whisper): Alec Radford and the OpenAI team (MIT)
+- [Transformers.js](https://github.com/huggingface/transformers.js): Joshua Lochner (Xenova) and Hugging Face (Apache 2.0)
+- [ONNX Runtime Web](https://onnxruntime.ai/): Microsoft and contributors (MIT)
+- [onnx-community](https://huggingface.co/onnx-community) for the ONNX conversions, and the Hugging Face Hub for hosting them
+- [WebGPU](https://www.w3.org/TR/webgpu/), [WebAssembly](https://webassembly.org/) and the Web Audio API: the W3C groups and browser teams
+- [jsDelivr](https://www.jsdelivr.com/) and [GitHub Pages](https://pages.github.com/) for free hosting
+
+Questions, ideas, bugs: [GitHub issues](https://github.com/Le-Syl21/private-transcriber/issues) or
+the [#private-transcriber channel on Discord](https://discord.gg/zq9UsGbm5G).
 
 ## License / Licence
 

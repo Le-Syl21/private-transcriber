@@ -5,7 +5,7 @@
 const SR = 16000; // Whisper's sample rate
 const FRAME = 480; // 30 ms analysis frames
 const $ = (id) => document.getElementById(id);
-const VERSION = '0.2.0';
+const VERSION = '0.4.0';
 
 // ---------------------------------------------------------------------------
 // Log: everything the app does, readable from the footer and the loading
@@ -66,11 +66,35 @@ const TEXT = {
 		filePart: 'File: {d} of {t} pieces',
 		ldTitle: 'Getting Whisper {m} ready', ldDownload: 'Downloading the model (only the first time)',
 		ldCompile: 'Preparing the model on the {d}', ldWarmup: 'First trial run of the model',
-		ldRetry: 'Connection lost on {f}: trying again ({n}/4)…', ldFailed: 'The model could not be loaded: {e}',
+		ldRetry: '{f}: {r}, trying again ({n}/4)…', ldFailed: 'The model could not be loaded: {e}',
 		ldAgainIn: 'Trying again in a few seconds…', ldAgain: 'Try again', ldHide: 'Continue in the background',
 		ldNote: 'Only the model is downloaded; your audio is never sent anywhere.',
 		ldMic: 'The microphone starts as soon as the model is ready.', ldWaiting: '{n} piece(s) waiting, written once the model is ready.',
 		ldFrom: 'from the cache', ldCancel: 'Cancel', log: 'Log', logTitle: 'Log (stays on this device)', close: 'Close',
+		wTitle: 'Welcome', wReady: 'All set!', wStart: 'Start', wIntro: 'Speech to text, entirely on your device. Checking your machine and getting the model ready.',
+		sBrowser: 'Browser', sGpu: 'Graphics card', sCpu: 'Processor and memory', sModel: 'Model for this machine',
+		sDownload: 'Download (first time only)', sPrepare: 'Preparing the model', sWarmup: 'First trial run',
+		wBrowserOk: 'compatible', wBrowserBad: 'missing: {x}. Try a recent Chrome, Edge, Firefox or Safari.',
+		wGpuYes: 'available', wGpuNo: 'none usable: the processor will do the work', wGpuTesting: 'testing…',
+		wGpuNoAdapter: 'WebGPU offers no adapter: the processor will do the work', wGpuNoWebgpu: 'this browser has no WebGPU: the processor will do the work',
+		wGpuSoftware: 'emulated in software, not really available: the processor will do the work',
+		wGpuNoBench: 'speed could not be measured', wGpuBench: 'working · memory ≈ {bw} GB/s · compute ≈ {tf} TFLOPS · half precision {f16}',
+		yes: 'yes', no: 'no', notMirrored: 'This model is not in our copy:',
+		about: 'About', issues: 'Report a problem', discord: 'Chat on Discord', source: 'Source code (MIT)',
+		aboutLead: 'Speech to text that runs entirely on your device. It exists thanks to the people and projects below: thank you.',
+		tWhisper: ', the speech recognition model, by Alec Radford and the OpenAI team (MIT licence)',
+		tTjs: ', which runs the model in the browser, by Joshua Lochner (Xenova) and Hugging Face (Apache 2.0)',
+		tOrt: ', the engine underneath, by Microsoft and its contributors (MIT)',
+		tOnnx: ', for converting Whisper to ONNX, and the Hugging Face Hub for hosting the models',
+		tWeb: 'and the Web Audio API: the W3C groups and browser teams who made the graphics card, near-native speed and the microphone reachable from a web page',
+		tCdn: 'and', tHost: ', which serve the app and its libraries for free',
+		reset: 'Reset everything', resetNote: 'Deletes the downloaded models, the transcript and the settings from this browser.',
+		resetConfirm: 'Delete the downloaded models, the transcript and the settings from this browser, then start again?', wCpu: '{c} threads, {m} of memory',
+		wModel: 'Whisper {m}, {mb} MB, on the {d}', wConnecting: 'connecting to Hugging Face…',
+		wCached: 'already on this device ({mb} MB)', wGot: '{mb} MB received', ldSeeLog: 'The Log shows what happened, step by step.',
+		hfCheck: 'Hugging Face asked this browser for a bot check: open huggingface.co in a new tab, then press Try again.',
+		wMirror: 'Hugging Face is out of reach: downloading from our copy on GitHub', wFromCopy: 'from our copy on GitHub', wOn: 'on the {d}',
+		netBlocked: 'The browser could not reach huggingface.co (ad blocker, firewall, company network or offline?).',
 	},
 	fr: {
 		local: '100 % sur ton appareil', start: 'Démarrer', stop: 'Arrêter', copy: 'Copier', clear: 'Effacer',
@@ -91,11 +115,35 @@ const TEXT = {
 		filePart: 'Fichier : {d} sur {t} morceaux',
 		ldTitle: 'Préparation de Whisper {m}', ldDownload: 'Téléchargement du modèle (la première fois seulement)',
 		ldCompile: 'Préparation du modèle sur {d}', ldWarmup: 'Premier essai du modèle',
-		ldRetry: 'Connexion perdue sur {f} : nouvel essai ({n}/4)…', ldFailed: 'Le modèle n\u2019a pas pu être chargé : {e}',
+		ldRetry: '{f} : {r}, nouvel essai ({n}/4)…', ldFailed: 'Le modèle n\u2019a pas pu être chargé : {e}',
 		ldAgainIn: 'Nouvel essai dans quelques secondes…', ldAgain: 'Réessayer', ldHide: 'Continuer en arrière-plan',
 		ldNote: 'Seul le modèle est téléchargé ; ton audio n\u2019est jamais envoyé nulle part.',
 		ldMic: 'Le micro démarre dès que le modèle est prêt.', ldWaiting: '{n} morceau(x) en attente, écrits dès que le modèle est prêt.',
 		ldFrom: 'depuis le cache', ldCancel: 'Annuler', log: 'Journal', logTitle: 'Journal (reste sur cet appareil)', close: 'Fermer',
+		wTitle: 'Bienvenue', wReady: 'Tout est prêt !', wStart: 'Commencer', wIntro: 'De la voix au texte, entièrement sur ton appareil. Je vérifie ta machine et je prépare le modèle.',
+		sBrowser: 'Navigateur', sGpu: 'Carte graphique', sCpu: 'Processeur et mémoire', sModel: 'Modèle adapté à ta machine',
+		sDownload: 'Téléchargement (la première fois seulement)', sPrepare: 'Préparation du modèle', sWarmup: 'Premier essai',
+		wBrowserOk: 'compatible', wBrowserBad: 'il manque : {x}. Essaie un Chrome, Edge, Firefox ou Safari récent.',
+		wGpuYes: 'disponible', wGpuNo: 'aucune utilisable : le processeur fera le travail', wGpuTesting: 'test en cours…',
+		wGpuNoAdapter: 'WebGPU ne propose aucune carte : le processeur fera le travail', wGpuNoWebgpu: 'ce navigateur n\u2019a pas WebGPU : le processeur fera le travail',
+		wGpuSoftware: 'émulée par logiciel, pas vraiment disponible : le processeur fera le travail',
+		wGpuNoBench: 'vitesse impossible à mesurer', wGpuBench: 'fonctionne · mémoire ≈ {bw} Go/s · calcul ≈ {tf} TFLOPS · demi-précision {f16}',
+		yes: 'oui', no: 'non', notMirrored: 'Ce modèle n\u2019est pas dans notre copie :',
+		about: 'À propos', issues: 'Signaler un problème', discord: 'Discuter sur Discord', source: 'Code source (MIT)',
+		aboutLead: 'De la voix au texte, entièrement sur ton appareil. Elle existe grâce aux personnes et aux projets ci-dessous : merci à eux.',
+		tWhisper: ', le modèle de reconnaissance vocale, par Alec Radford et l\u2019équipe d\u2019OpenAI (licence MIT)',
+		tTjs: ', qui fait tourner le modèle dans le navigateur, par Joshua Lochner (Xenova) et Hugging Face (Apache 2.0)',
+		tOrt: ', le moteur en dessous, par Microsoft et ses contributeurs (MIT)',
+		tOnnx: ', pour la conversion de Whisper en ONNX, et le Hub de Hugging Face qui héberge les modèles',
+		tWeb: 'et la Web Audio API : les groupes du W3C et les équipes des navigateurs qui ont rendu la carte graphique, la vitesse quasi native et le micro accessibles depuis une page web',
+		tCdn: 'et', tHost: ', qui servent gratuitement l\u2019appli et ses bibliothèques',
+		reset: 'Tout réinitialiser', resetNote: 'Supprime de ce navigateur les modèles téléchargés, la transcription et les réglages.',
+		resetConfirm: 'Supprimer de ce navigateur les modèles téléchargés, la transcription et les réglages, puis repartir de zéro ?', wCpu: '{c} threads, {m} de mémoire',
+		wModel: 'Whisper {m}, {mb} Mo, sur {d}', wConnecting: 'connexion à Hugging Face…',
+		wCached: 'déjà sur cet appareil ({mb} Mo)', wGot: '{mb} Mo reçus', ldSeeLog: 'Le Journal montre ce qui s\u2019est passé, étape par étape.',
+		hfCheck: 'Hugging Face demande une vérification anti-robot à ce navigateur : ouvre huggingface.co dans un nouvel onglet, puis clique sur Réessayer.',
+		wMirror: 'Hugging Face est injoignable : téléchargement depuis notre copie sur GitHub', wFromCopy: 'depuis notre copie GitHub', wOn: 'sur {d}',
+		netBlocked: 'Le navigateur n\u2019a pas pu joindre huggingface.co (bloqueur de pub, pare-feu, réseau d\u2019entreprise ou hors ligne ?).',
 	},
 };
 const LANG = (navigator.language || 'en').toLowerCase().startsWith('fr') ? 'fr' : 'en';
@@ -317,76 +365,264 @@ function loadModel() {
 	ready = false;
 	loadStart = performance.now();
 	log(`loading model ${$('model').value} (${$('gpu').checked ? 'GPU wanted' : 'CPU'})`);
+	resetLoadSteps();
 	showLoader();
-	worker.postMessage({ type: 'load', model: $('model').value, gpu: $('gpu').checked, local: qp.has('localmodels') });
+	worker.postMessage({
+		type: 'load',
+		model: $('model').value,
+		gpu: $('gpu').checked,
+		local: qp.has('localmodels'),
+		// Our copy of the models, next to this app on the same site.
+		mirrors: ['', '-small', '-turbo'].map((x) => new URL(`../private-transcriber-models${x}/`, location.href).href),
+		useMirror: store.get('mirror', '') === '1',
+	});
 }
 
-// --- Loading screen -------------------------------------------------------
+// --- Welcome screen ---------------------------------------------------------
+// Checks the machine, picks a model that suits it and fetches it, ticking a
+// list as it goes. Shown on every visit until the model is ready (fast once
+// the model is in the browser's cache).
 
-let loaderHidden = false; // the visitor chose to wait in the background
-let device = 'wasm';
-function showLoader() {
-	$('ld-title').textContent = t('ldTitle', { m: $('model').value });
-	$('ld-hide').textContent = pendingMic ? t('ldCancel') : t('ldHide');
-	$('ld-retry').textContent = t('ldAgain');
-	loaderNote();
-	if (!loaderHidden) $('loader').hidden = false;
-}
-function hideLoader() { $('loader').hidden = true; }
-function loaderNote() {
-	$('ld-note').textContent = queue.length ? t('ldWaiting', { n: queue.length }) : pendingMic ? t('ldMic') : t('ldNote');
-}
-function loaderTask(text, busyBar) {
-	$('ld-task').textContent = text;
-	$('ld-fill').parentElement.classList.toggle('busy', !!busyBar);
-}
-const mb = (b) => (b / 1e6).toFixed(b < 1e7 ? 1 : 0);
-$('ld-hide').onclick = () => {
-	if (pendingMic) {
-		pendingMic = false;
-		stream?.getTracks().forEach((tr) => tr.stop());
-		stream = null;
+let swReady = null; // settles once the service worker has decided
+let gpu = null; // results of the graphics card test
+
+// The card's marketing name, as WebGL reports it (WebGPU keeps it vague).
+function glRenderer() {
+	try {
+		const gl = document.createElement('canvas').getContext('webgl');
+		const ext = gl.getExtension('WEBGL_debug_renderer_info');
+		let r = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
+		const angle = r.match(/^ANGLE \((.*)\)$/);
+		if (angle) {
+			const parts = angle[1].split(', ');
+			r = parts.length > 1 ? parts[1] : parts[0];
+		}
+		r = r.replace(/\s*\(0x[0-9a-f]+\)/gi, '').replace(/\s+(Direct3D|OpenGL|Vulkan|Metal).*$/i, '').replace(/\/PCIe\/SSE2$/, '').replace(/, or similar$/, '');
+		return /swiftshader|llvmpipe|software/i.test(r) ? '' : r.trim();
+	} catch {
+		return '';
 	}
-	loaderHidden = true;
-	hideLoader();
-};
+}
+function adapterName(adapter) {
+	const i = adapter?.info || {};
+	return [i.vendor, i.architecture, i.description].filter(Boolean).join(' ');
+}
+
+// Half a second of measuring: memory bandwidth (buffer copies) and raw
+// compute (a loop of fused multiply-adds). Rough, but tells a gaming card
+// from a laptop chip.
+async function gpuBench(adapter) {
+	const device = await adapter.requestDevice();
+	try {
+		const done = () => device.queue.onSubmittedWorkDone();
+		const size = Math.min(64 << 20, adapter.limits.maxBufferSize);
+		const usage = GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
+		const a = device.createBuffer({ size, usage });
+		const b = device.createBuffer({ size, usage });
+		const copies = async (n) => {
+			const enc = device.createCommandEncoder();
+			for (let i = 0; i < n; i++) enc.copyBufferToBuffer(i % 2 ? b : a, 0, i % 2 ? a : b, 0, size);
+			device.queue.submit([enc.finish()]);
+			await done();
+		};
+		await copies(2);
+		let t0 = performance.now();
+		await copies(24);
+		const bandwidth = (24 * size * 2) / ((performance.now() - t0) / 1000) / 1e9;
+
+		const WG = 256, GROUPS = 1024, ITERS = 1024;
+		const module = device.createShaderModule({ code: `
+@group(0) @binding(0) var<storage, read_write> o: array<vec4f>;
+@compute @workgroup_size(${WG}) fn main(@builtin(global_invocation_id) id: vec3u) {
+	var x = vec4f(f32(id.x) * 1e-6, 1.0, 2.0, 3.0);
+	let y = vec4f(0.9999, 0.9998, 0.9997, 0.9996);
+	let z = vec4f(1e-4);
+	for (var i = 0u; i < ${ITERS}u; i++) { x = fma(x, y, z); x = fma(x, y, z); x = fma(x, y, z); x = fma(x, y, z); }
+	o[id.x] = x;
+}` });
+		const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module, entryPoint: 'main' } });
+		const out = device.createBuffer({ size: WG * GROUPS * 16, usage: GPUBufferUsage.STORAGE });
+		const group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: out } }] });
+		const dispatch = async (n) => {
+			const enc = device.createCommandEncoder();
+			const pass = enc.beginComputePass();
+			pass.setPipeline(pipeline);
+			pass.setBindGroup(0, group);
+			for (let i = 0; i < n; i++) pass.dispatchWorkgroups(GROUPS);
+			pass.end();
+			device.queue.submit([enc.finish()]);
+			await done();
+		};
+		await dispatch(1);
+		t0 = performance.now();
+		await dispatch(6);
+		const flops = 6 * WG * GROUPS * ITERS * 4 * 4 * 2; // 4 fma × 4 lanes × 2 flops
+		const tflops = flops / ((performance.now() - t0) / 1000) / 1e12;
+		return { bandwidth, tflops, f16: adapter.features.has('shader-f16'), maxBuffer: adapter.limits.maxBufferSize };
+	} finally {
+		device.destroy();
+	}
+}
+let device = 'wasm';
+let allIn = false; // every model file has arrived
+let fromMirror = false; // files come from our copy on GitHub
+let failHint = '';
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const mb = (b) => (b / 1e6).toFixed(b < 1e7 ? 1 : 0);
+
+function step(name, state, detail) {
+	const li = document.querySelector(`#steps [data-step="${name}"]`);
+	if (!li) return;
+	li.className = state;
+	if (detail !== undefined) li.querySelector('small').textContent = detail;
+}
+function showLoader() {
+	$('welcome').hidden = false;
+}
+function hideLoader() {
+	$('welcome').hidden = true;
+}
+function loaderNote() {
+	$('ld-note').textContent = pendingMic ? t('ldMic') : t('ldNote');
+}
+
+// Download size of each model, by device (MB).
+const SIZES = { tiny: [40, 40], base: [80, 80], small: [250, 590], turbo: [760, 760] };
+function modelDetail() {
+	const m = $('model').value;
+	const gpu = $('gpu').checked;
+	return t('wModel', { m, mb: SIZES[m][gpu ? 1 : 0], d: gpu ? t('gpuName') : t('cpuName') });
+}
+
+async function welcome() {
+	$('ld-title').textContent = t('wTitle');
+	loaderNote();
+	showLoader();
+	// 1. The browser
+	step('browser', 'active');
+	await pause(350);
+	const missing = [];
+	if (typeof WebAssembly !== 'object') missing.push('WebAssembly');
+	if (typeof AudioWorkletNode === 'undefined') missing.push('AudioWorklet');
+	if (!('caches' in self)) missing.push('Cache');
+	const brand = navigator.userAgentData?.brands?.find((b) => !/not.a.brand|chromium/i.test(b.brand));
+	const name = brand ? `${brand.brand} ${brand.version}` : (navigator.userAgent.match(/(Firefox|Edg|Chrome|Safari)\/[\d]+/)?.[0] || '').replace('/', ' ').replace('Edg', 'Edge');
+	if (missing.length) {
+		step('browser', 'fail', t('wBrowserBad', { x: missing.join(', ') }));
+		log(`browser lacks ${missing.join(', ')}`, 'error');
+		return;
+	}
+	step('browser', 'done', name || t('wBrowserOk'));
+	// 2. The graphics card: its name, whether it really works, how fast
+	step('gpu', 'active', t('wGpuTesting'));
+	let adapter = null;
+	try { adapter = navigator.gpu ? await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }) : null; } catch { adapter = null; }
+	const gpuName = glRenderer() || adapterName(adapter);
+	gpu = null;
+	if (!adapter) {
+		step('gpu', 'done', [gpuName, navigator.gpu ? t('wGpuNoAdapter') : t('wGpuNoWebgpu')].filter(Boolean).join(' · '));
+	} else if (adapter.isFallbackAdapter || adapter.info?.isFallbackAdapter) {
+		step('gpu', 'done', [gpuName, t('wGpuSoftware')].filter(Boolean).join(' · '));
+		log('GPU adapter is a software fallback', 'warn');
+		adapter = null;
+	} else {
+		try {
+			gpu = await gpuBench(adapter);
+			gpu.name = gpuName;
+			log(`GPU ${gpuName || '?'}: memory ${gpu.bandwidth.toFixed(0)} GB/s, compute ${gpu.tflops.toFixed(2)} TFLOPS, f16 ${gpu.f16}, max buffer ${mb(gpu.maxBuffer)} MB`);
+			step('gpu', 'done', `${gpuName || t('wGpuYes')}\n${t('wGpuBench', { bw: gpu.bandwidth.toFixed(0), tf: gpu.tflops.toFixed(1), f16: gpu.f16 ? t('yes') : t('no') })}`);
+		} catch (err) {
+			// The measurement failed, not necessarily the card: the model load
+			// will tell (and falls back to the processor if it must).
+			log(`GPU test failed: ${err.message}`, 'warn');
+			step('gpu', 'done', [gpuName || t('wGpuYes'), t('wGpuNoBench')].join(' · '));
+		}
+	}
+	if (!adapter && $('gpu').checked) {
+		$('gpu').checked = false;
+		log('graphics card not usable: running on the processor');
+	}
+	// 3. Processor and memory
+	step('cpu', 'active');
+	await pause(250);
+	const cores = navigator.hardwareConcurrency || 0;
+	const mem = navigator.deviceMemory;
+	step('cpu', 'done', t('wCpu', { c: cores || '?', m: mem ? `${mem} GB` : '?' }));
+	// 4. The model: the visitor's choice, else what the machine can carry
+	step('model', 'active');
+	await pause(250);
+	if (store.get('model', null) === null && !qp.get('model')) {
+		const mobile = navigator.userAgentData?.mobile || /Android|iPhone|iPad/i.test(navigator.userAgent);
+		// A strong card gets the best model, a decent one small; otherwise
+		// what the processor can carry in real time.
+		let pick = cores >= 8 && !mobile ? 'base' : 'tiny';
+		if (gpu && $('gpu').checked) {
+			if (gpu.tflops >= 6 && gpu.bandwidth >= 300 && !mobile) pick = 'turbo';
+			else if (gpu.tflops >= 1) pick = 'small';
+			else pick = 'base';
+		}
+		$('model').value = pick;
+		log(`model picked for this machine: ${$('model').value}`);
+	}
+	step('model', 'done', modelDetail());
+	// 5-7. Download, preparation, trial run: driven by the worker. A first
+	// visit may reload once for isolation; let that happen before fetching.
+	if (swReady) await Promise.race([swReady, pause(4000)]);
+	loadModel();
+}
+
+function resetLoadSteps() {
+	allIn = false;
+	step('model', 'done', modelDetail());
+	step('download', 'active', t('wConnecting'));
+	step('prepare', '', '');
+	step('warmup', '', '');
+	$('ld-fill').style.width = '0%';
+	$('ld-bytes').textContent = '';
+	$('ld-bar').hidden = false;
+	$('ld-retry').hidden = true;
+	$('ld-start').hidden = true;
+	$('ld-title').textContent = t('wTitle');
+	failHint = '';
+}
+
 $('ld-retry').onclick = () => {
 	loadTries = 0;
-	$('ld-retry').hidden = true;
 	loadModel();
 };
+$('ld-start').onclick = hideLoader;
 
 worker.onmessage = (e) => {
 	const m = e.data;
 	if (m.type === 'log') {
 		log(`worker: ${m.message}`, m.level || 'info');
+		if (m.hint) failHint = m.hint;
 	} else if (m.type === 'stage') {
 		device = m.device;
 		log(`stage ${m.stage} on ${m.device} (${((performance.now() - loadStart) / 1000).toFixed(1)} s)`);
-		$('ld-retry').hidden = true;
-		if (m.stage === 'download') {
-			loaderTask(t('ldDownload'), false);
-			$('ld-fill').style.width = '0%';
-			$('ld-file').textContent = '';
-			$('ld-bytes').textContent = '';
-		} else {
-			loaderTask(t('ldWarmup'), true);
+		if (m.stage === 'warmup') {
+			if (!allIn) step('download', 'done', '');
+			step('prepare', 'done');
+			step('warmup', 'active', '');
+			$('ld-bar').hidden = true;
 			setStatus(t('warming'));
 			setProgress(null);
 		}
 	} else if (m.type === 'progress') {
 		setProgress(m.progress);
 		setStatus(t('downloading', { p: Math.floor(m.progress), mb: Math.round(m.total / 1e6) }));
-		$('ld-fill').style.width = `${m.progress}%`;
-		$('ld-bytes').textContent = `${Math.floor(m.progress)} % · ${mb(m.loaded)} / ${mb(m.total)} MB`;
-		if (m.progress >= 99.9 && !filesSeen.has('*all')) {
-			filesSeen.add('*all');
-			log(`all files in: ${mb(m.total)} MB after ${((performance.now() - loadStart) / 1000).toFixed(1)} s`);
+		if (!allIn) {
+			$('ld-fill').style.width = `${m.progress}%`;
+			$('ld-bytes').textContent = `${Math.floor(m.progress)} % · ${mb(m.loaded)} / ${mb(m.total)} MB`;
 		}
-		if (m.progress >= 99.9) {
-			// Files are in; building the model on the device takes a moment.
-			loaderTask(t('ldCompile', { d: device === 'webgpu' ? t('gpuName') : t('cpuName') }), true);
-			$('ld-file').textContent = '';
+		if (m.progress >= 99.9 && !allIn) {
+			allIn = true;
+			const secs = (performance.now() - loadStart) / 1000;
+			log(`all files in: ${mb(m.total)} MB after ${secs.toFixed(1)} s`);
+			step('download', 'done', (secs < 2 ? t('wCached', { mb: mb(m.total) }) : t('wGot', { mb: mb(m.total) })) + (fromMirror ? ` · ${t('wFromCopy')}` : ''));
+			$('ld-bar').hidden = true;
+			$('ld-bytes').textContent = '';
+			step('prepare', 'active', t('wOn', { d: device === 'webgpu' ? t('gpuName') : t('cpuName') }));
 		}
 	} else if (m.type === 'file') {
 		if (!m.done && !filesSeen.has(m.file)) {
@@ -394,34 +630,57 @@ worker.onmessage = (e) => {
 			log(`downloading ${m.file} (${mb(m.total)} MB)`);
 		}
 		if (m.done) log(`file ready: ${m.file}`);
-		if (!m.done) $('ld-file').textContent = `${m.file.split('/').pop()} · ${mb(m.loaded)} / ${mb(m.total)} MB`;
+		else if (!allIn) step('download', 'active', `${m.file.split('/').pop()} · ${mb(m.loaded)} / ${mb(m.total)} MB`);
+	} else if (m.type === 'mirror') {
+		fromMirror = true;
+		log(`switched to the copy on GitHub: ${m.reason}`, 'warn');
+		store.set('mirror', '1');
+		step('download', 'active', t('wMirror'));
 	} else if (m.type === 'retry') {
-		log(`network error on ${m.file}, retry ${m.attempt}/4`, 'warn');
-		loaderTask(t('ldRetry', { f: m.file, n: m.attempt }), true);
+		log(`retry ${m.attempt}/4 for ${m.url} (${m.reason})`, 'warn');
+		step('download', 'active', t('ldRetry', { f: m.file, n: m.attempt, r: m.reason }));
 	} else if (m.type === 'loadfail') {
 		log(`model load failed: ${m.message}`, 'error');
+		if (m.hint) failHint = m.hint;
+		if (m.hint === 'notMirrored') {
+			// Hugging Face is blocked and our copy stops at small.
+			log('Hugging Face blocked and this model has no copy: switching to small', 'warn');
+			wanted = '';
+			$('model').value = 'small';
+			step('model', 'done', modelDetail());
+			loadModel();
+			return;
+		}
 		wanted = '';
 		ready = false;
 		setProgress(null);
-		loaderHidden = false;
 		showLoader();
-		loaderTask(t('ldFailed', { e: m.message }), false);
+		const where = !allIn ? 'download' : document.querySelector('#steps .active')?.dataset.step || 'download';
+		step(where, 'fail', (failHint ? t(failHint) + ' ' : '') + t('ldFailed', { e: m.message }));
+		$('ld-bar').hidden = true;
 		setStatus(t('ldFailed', { e: m.message }));
 		if (++loadTries < 3) {
 			$('ld-note').textContent = t('ldAgainIn');
 			setTimeout(loadModel, 3000 * loadTries);
 		} else {
 			$('ld-retry').hidden = false;
+			$('ld-note').textContent = t('ldSeeLog');
 		}
 	} else if (m.type === 'ready') {
 		log(`model ready: ${m.model} on ${m.device} in ${((performance.now() - loadStart) / 1000).toFixed(1)} s`);
 		filesSeen.clear();
 		ready = true;
 		loadTries = 0;
-		loaderHidden = false;
-		hideLoader();
+		if (!allIn) step('download', 'done', '');
+		step('prepare', 'done');
+		step('warmup', 'done', '');
+		$('ld-title').textContent = t('wReady');
+		$('ld-start').hidden = false;
+		$('ld-start').focus();
 		setProgress(null);
 		readyText = t('ready', { m: m.model, d: m.device === 'webgpu' ? t('gpuName') : t('cpuName') });
+		// Let the ticked list be seen, then step aside.
+		setTimeout(hideLoader, pendingMic ? 300 : 1400);
 		if (pendingMic) {
 			pendingMic = false;
 			beginCapture();
@@ -666,9 +925,8 @@ async function startMic() {
 	if (!ready) {
 		// Listen only once the model can keep up; the loading screen says so.
 		pendingMic = true;
-		loaderHidden = false;
+		loaderNote();
 		loadModel();
-		showLoader();
 		return;
 	}
 	beginCapture();
@@ -759,7 +1017,6 @@ async function readFile(file) {
 	fileTotal += pieces.length;
 	log(`file cut into ${pieces.length} pieces`);
 	queue.push(...pieces);
-	if (!ready) loaderNote();
 	idleStatus();
 	pump();
 }
@@ -776,17 +1033,7 @@ drop.addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer.fi
 
 render();
 
-// Load the model at once when this browser already has it; otherwise wait
-// for the first click, so nobody downloads hundreds of MB by surprise.
-(async () => {
-	try {
-		const cache = await caches.open('transformers-cache');
-		const keys = await cache.keys();
-		const name = `whisper-${$('model').value === 'turbo' ? 'large-v3-turbo' : $('model').value}/`;
-		if (keys.some((k) => k.url.includes(name))) loadModel();
-		else setStatus('');
-	} catch { /* no Cache API */ }
-})();
+welcome();
 
 // Offline use, and the cross-origin isolation that lets the CPU path use
 // several threads (see sw.js).
@@ -797,7 +1044,7 @@ if ('serviceWorker' in navigator) {
 		// CPU path). Never while the visitor is already doing something: it
 		// would cut the downloads; the next visit is isolated anyway.
 		if (!crossOriginIsolated && navigator.serviceWorker.controller === null && !sessionStorage.getItem('pt.reloaded')) {
-			navigator.serviceWorker.ready.then(() => {
+			swReady = navigator.serviceWorker.ready.then(() => {
 				if (started) {
 					log('isolation reload skipped: work already started (the next visit will be isolated)', 'warn');
 					return;
@@ -829,3 +1076,22 @@ $('log-copy').onclick = async () => {
 log(`Private Transcriber ${VERSION}, ${navigator.language}, ${navigator.hardwareConcurrency || '?'} threads, memory ${navigator.deviceMemory ?? '?'} GB`);
 log(`WebGPU ${'gpu' in navigator ? 'present' : 'absent'}, cross-origin isolated ${crossOriginIsolated}, service worker ${navigator.serviceWorker?.controller ? 'active' : 'not yet'}`);
 log(`settings: model ${$('model').value}, GPU ${$('gpu').checked}, language ${$('language').value}, output ${$('task').value}`);
+
+// ---------------------------------------------------------------------------
+// About, and starting over
+// ---------------------------------------------------------------------------
+
+$('about-version').textContent = VERSION;
+$('about-open').onclick = () => $('about').showModal();
+
+$('reset').onclick = async () => {
+	if (!confirm(t('resetConfirm'))) return;
+	log('reset: deleting models, transcript and settings', 'warn');
+	if (recording) stopMic();
+	worker.terminate();
+	try { for (const k of Object.keys(localStorage)) if (k.startsWith('pt.')) localStorage.removeItem(k); } catch { /* blocked */ }
+	try { sessionStorage.clear(); } catch { /* blocked */ }
+	try { for (const name of await caches.keys()) await caches.delete(name); } catch { /* no Cache API */ }
+	try { for (const r of (await navigator.serviceWorker?.getRegistrations()) || []) await r.unregister(); } catch { /* none */ }
+	location.reload();
+};
