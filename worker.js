@@ -1,7 +1,7 @@
 // Runs Whisper off the main thread. Audio arrives as 16 kHz mono
 // Float32Array and never leaves this machine: the only network traffic is
 // the one-time download of the model files and the ONNX Runtime binary.
-import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js';
+import { pipeline, env, Tensor } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js';
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
@@ -175,6 +175,71 @@ const MODELS = {
 let asr = null;
 let loaded = '';
 let device = 'wasm';
+let langIds = null; // Whisper language tokens of the loaded model: [[code, id]]
+
+// Every language Whisper knows, by its token <|code|>.
+const WHISPER_LANGS = 'en zh de es ru ko fr ja pt tr pl ca nl ar sv it id hi fi vi he uk el ms cs ro da hu ta no th ur hr bg lt la mi ml cy sk te fa lv bn sr az sl kn et mk br eu is hy ne mn bs kk sq sw gl mr pa si km sn yo so af oc ka be tg sd gu am yi lo uz fo ht ps tk nn mt sa lb my bo tl mg as tt haw ln ha ba jw su yue'.split(' ');
+
+// Which language is spoken: one decoder step after <|startoftranscript|>,
+// where Whisper puts the language token, compared over language tokens only.
+async function detect(audio) {
+	const tk = asr.tokenizer;
+	const one = (text) => {
+		const ids = tk.encode(text, { add_special_tokens: false });
+		return ids.length === 1 ? ids[0] : null;
+	};
+	if (!langIds) {
+		langIds = WHISPER_LANGS.map((c) => [c, one(`<|${c}|>`)]).filter(([, id]) => id !== null);
+	}
+	const sot = one('<|startoftranscript|>');
+	const { input_features } = await asr.processor(audio.length > 16000 * 30 ? audio.slice(0, 16000 * 30) : audio);
+	const out = await asr.model({ input_features, decoder_input_ids: new Tensor('int64', BigInt64Array.from([BigInt(sot)]), [1, 1]) });
+	const logits = out.logits.data;
+	const scores = langIds.map(([c, id]) => [c, logits[id]]);
+	const top = Math.max(...scores.map((x) => x[1]));
+	let sum = 0;
+	for (const x of scores) sum += Math.exp(x[1] - top);
+	scores.sort((a, b) => b[1] - a[1]);
+	// The five likeliest, as probabilities.
+	return scores.slice(0, 5).map(([c, l]) => [c, Math.exp(l - top) / sum]);
+}
+
+// Translation beyond English: Whisper turns any language into English, and
+// an opus-mt model (Helsinki-NLP) carries English on to the language wanted.
+let mt = null;
+let mtTarget = '';
+let mtLoading = null;
+async function loadMt(target) {
+	if (mt && mtTarget === target) return mt;
+	if (mtLoading && mtTarget === target) return mtLoading;
+	if (mt) {
+		await mt.dispose?.();
+		mt = null;
+	}
+	mtTarget = target;
+	const id = `Xenova/opus-mt-en-${target}`;
+	say(`translation model ${id}, device wasm, weights "q8"`);
+	const t0 = performance.now();
+	mtLoading = pipeline('translation', id, {
+		device: 'wasm',
+		dtype: 'q8',
+		progress_callback: (p) => {
+			if (p.status === 'progress_total') postMessage({ type: 'mtprogress', target, progress: p.progress, total: p.total });
+		},
+	}).then((pipe) => {
+		mt = pipe;
+		mtLoading = null;
+		say(`translation model ready: en→${target} in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+		postMessage({ type: 'mtready', target });
+		return pipe;
+	}, (err) => {
+		mtLoading = null;
+		mtTarget = '';
+		postMessage({ type: 'mterror', target, message: String(err?.message || err) });
+		throw err;
+	});
+	return mtLoading;
+}
 
 function say(message, level = 'info') { postMessage({ type: 'log', message, level }); }
 
@@ -210,6 +275,7 @@ async function load(name, wantGpu) {
 		await asr.dispose?.();
 		asr = null;
 	}
+	langIds = null;
 	const preset = MODELS[name] ?? MODELS.base;
 	device = wantGpu && (await hasWebGPU()) ? 'webgpu' : 'wasm';
 	await probe(preset.id);
@@ -253,12 +319,11 @@ async function load(name, wantGpu) {
 	postMessage({ type: 'ready', model: name, device });
 }
 
-async function run({ id, audio, language, task }) {
-	const t0 = performance.now();
+async function whisper(audio, language, task) {
 	const seconds = audio.length / 16000;
 	const opts = {
-		task: task || 'transcribe',
-		language: language || 'en',
+		task,
+		language,
 		// Speech rarely goes past ~5 tokens a second; the cap stops runaway loops.
 		max_new_tokens: Math.min(440, Math.ceil(seconds * 7) + 12),
 	};
@@ -267,8 +332,37 @@ async function run({ id, audio, language, task }) {
 		opts.chunk_length_s = 30;
 		opts.stride_length_s = 5;
 	}
-	const out = await asr(audio, opts);
-	postMessage({ type: 'result', id, text: (out.text || '').trim(), ms: performance.now() - t0 });
+	return ((await asr(audio, opts)).text || '').trim();
+}
+
+// language: a code, or 'auto'. target: '' (as spoken), 'en', or another
+// language reached through English. draft: grey preview, no translation.
+// prefer: languages to favour when this piece alone is unsure (what the
+// previous pieces suggested, then the browser's language).
+async function run({ id, audio, language, target, draft, prefer = [] }) {
+	const t0 = performance.now();
+	let detected = null;
+	if (language === 'auto') {
+		detected = await detect(audio);
+		const [top, p] = detected[0];
+		const fav = p >= 0.5 ? null : prefer.find((c) => detected.some(([d, q]) => d === c && q >= 0.05));
+		language = fav || top;
+	}
+	language = language || 'en';
+	let text;
+	let via = '';
+	if (draft || !target || target === language) {
+		text = await whisper(audio, language, 'transcribe');
+	} else {
+		text = await whisper(audio, language, language === 'en' ? 'transcribe' : 'translate');
+		if (target !== 'en' && text) {
+			via = text;
+			const pipe = await loadMt(target);
+			const out = await pipe(text, { max_new_tokens: Math.min(512, text.length * 2 + 16) });
+			text = (out[0]?.translation_text || '').trim();
+		}
+	}
+	postMessage({ type: 'result', id, text, via, ms: performance.now() - t0, detected });
 }
 
 // One job at a time, in the order the page sends them.
@@ -291,6 +385,7 @@ self.onmessage = (e) => {
 					postMessage({ type: 'loadfail', message, hint });
 				}
 			} else if (msg.type === 'run') await run(msg);
+			else if (msg.type === 'loadmt') await loadMt(msg.target).catch(() => {});
 		} catch (err) {
 			postMessage({ type: 'error', id: msg.id, message: String(err?.message || err) });
 		}

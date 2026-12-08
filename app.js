@@ -5,7 +5,7 @@
 const SR = 16000; // Whisper's sample rate
 const FRAME = 480; // 30 ms analysis frames
 const $ = (id) => document.getElementById(id);
-const VERSION = '0.4.1';
+const VERSION = '0.5.0';
 
 // ---------------------------------------------------------------------------
 // Log: everything the app does, readable from the footer and the loading
@@ -80,12 +80,16 @@ const TEXT = {
 		wGpuNoAdapter: 'WebGPU offers no adapter: the processor will do the work', wGpuNoWebgpu: 'this browser has no WebGPU: the processor will do the work',
 		wGpuSoftware: 'emulated in software, not really available: the processor will do the work',
 		wGpuNoBench: 'speed could not be measured', wGpuBench: 'working · memory ≈ {bw} GB/s · compute ≈ {tf} TFLOPS · half precision {f16}',
+		t_to: 'Translated into {l}', turboNoTranslate: 'Turbo cannot translate: pick small or a smaller model for that.',
+		detected: 'Language heard: {l} ({p} %)', mtLoading: 'Translation model ({l}): {p} %', mtFailed: 'Translation into {l} unavailable: {e}',
+		wQuick: 'Starting…',
 		yes: 'yes', no: 'no', notMirrored: 'This model is not in our copy:',
 		about: 'About', issues: 'Report a problem', discord: 'Chat on Discord', source: 'Source code (MIT)',
 		aboutLead: 'Speech to text that runs entirely on your device. It exists thanks to the people and projects below: thank you.',
 		tWhisper: ', the speech recognition model, by Alec Radford and the OpenAI team (MIT licence)',
 		tTjs: ', which runs the model in the browser, by Joshua Lochner (Xenova) and Hugging Face (Apache 2.0)',
 		tOrt: ', the engine underneath, by Microsoft and its contributors (MIT)',
+		tOpus: ', the translation models, by Jörg Tiedemann and the Helsinki-NLP team, trained with Marian NMT on OPUS data (Apache 2.0, CC BY 4.0)',
 		tOnnx: ', for converting Whisper to ONNX, and the Hugging Face Hub for hosting the models',
 		tWeb: 'and the Web Audio API: the W3C groups and browser teams who made the graphics card, near-native speed and the microphone reachable from a web page',
 		tCdn: 'and', tHost: ', which serve the app and its libraries for free',
@@ -130,12 +134,16 @@ const TEXT = {
 		wGpuNoAdapter: 'WebGPU ne propose aucune carte : le processeur fera le travail', wGpuNoWebgpu: 'ce navigateur n\u2019a pas WebGPU : le processeur fera le travail',
 		wGpuSoftware: 'émulée par logiciel, pas vraiment disponible : le processeur fera le travail',
 		wGpuNoBench: 'vitesse impossible à mesurer', wGpuBench: 'fonctionne · mémoire ≈ {bw} Go/s · calcul ≈ {tf} TFLOPS · demi-précision {f16}',
+		t_to: 'Traduit en {l}', turboNoTranslate: 'Turbo ne sait pas traduire : choisis small ou plus petit pour ça.',
+		detected: 'Langue entendue : {l} ({p} %)', mtLoading: 'Modèle de traduction ({l}) : {p} %', mtFailed: 'Traduction en {l} indisponible : {e}',
+		wQuick: 'Démarrage…',
 		yes: 'oui', no: 'non', notMirrored: 'Ce modèle n\u2019est pas dans notre copie :',
 		about: 'À propos', issues: 'Signaler un problème', discord: 'Discuter sur Discord', source: 'Code source (MIT)',
 		aboutLead: 'De la voix au texte, entièrement sur ton appareil. Elle existe grâce aux personnes et aux projets ci-dessous : merci à eux.',
 		tWhisper: ', le modèle de reconnaissance vocale, par Alec Radford et l\u2019équipe d\u2019OpenAI (licence MIT)',
 		tTjs: ', qui fait tourner le modèle dans le navigateur, par Joshua Lochner (Xenova) et Hugging Face (Apache 2.0)',
 		tOrt: ', le moteur en dessous, par Microsoft et ses contributeurs (MIT)',
+		tOpus: ', les modèles de traduction, par Jörg Tiedemann et l\u2019équipe Helsinki-NLP, entraînés avec Marian NMT sur les données OPUS (Apache 2.0, CC BY 4.0)',
 		tOnnx: ', pour la conversion de Whisper en ONNX, et le Hub de Hugging Face qui héberge les modèles',
 		tWeb: 'et la Web Audio API : les groupes du W3C et les équipes des navigateurs qui ont rendu la carte graphique, la vitesse quasi native et le micro accessibles depuis une page web',
 		tCdn: 'et', tHost: ', qui servent gratuitement l\u2019appli et ses bibliothèques',
@@ -169,13 +177,41 @@ const hasGpu = 'gpu' in navigator;
 $('gpu').checked = store.get('gpu', String(hasGpu)) === 'true';
 $('gpu').disabled = !hasGpu;
 $('model').value = store.get('model', hasGpu ? 'small' : 'base');
-// Whisper here does not guess the language (it would assume English), so
-// start from the browser's language.
-const browserLang = (navigator.language || 'en').slice(0, 2).toLowerCase();
+// Spoken language: detected by default (see detect() in the worker).
 const known = [...$('language').options].map((o) => o.value);
-$('language').value = store.get('language', known.includes(browserLang) ? browserLang : 'en');
-if (!known.includes($('language').value)) $('language').value = 'en';
-$('task').value = store.get('task', 'transcribe');
+$('language').value = store.get('language', 'auto');
+if (!known.includes($('language').value)) $('language').value = 'auto';
+
+// Output: as spoken, or translated. Whisper gives English itself; other
+// languages go through English with an opus-mt model (~110 MB each, fetched
+// the first time it is chosen).
+const TARGETS = ['', 'en', 'fr', 'de', 'es', 'it', 'nl', 'ru', 'uk', 'ar', 'zh'];
+const langName = (c) => {
+	try { return new Intl.DisplayNames([LANG], { type: 'language' }).of(c); } catch { return c; }
+};
+for (const c of TARGETS) {
+	const o = document.createElement('option');
+	o.value = c;
+	o.textContent = c ? t('t_to', { l: langName(c) }) + (c === 'en' ? '' : ' (+110 MB)') : t('t_same');
+	$('task').append(o);
+}
+{
+	const old = store.get('task', '');
+	$('task').value = old === 'translate' ? 'en' : TARGETS.includes(old) ? old : '';
+}
+// Turbo was not trained to translate: only "as spoken" with it.
+function syncTask() {
+	const turbo = $('model').value === 'turbo';
+	for (const o of $('task').options) o.disabled = turbo && o.value !== '';
+	if (turbo && $('task').value !== '') {
+		log('turbo cannot translate: output set back to the spoken language', 'warn');
+		$('task').value = '';
+		store.set('task', '');
+	}
+	$('task-note').hidden = !turbo;
+	$('task-note').textContent = t('turboNoTranslate');
+}
+syncTask();
 const qp = new URLSearchParams(location.search);
 if (qp.get('model')) $('model').value = qp.get('model'); // test hooks
 if (qp.get('language')) $('language').value = qp.get('language');
@@ -183,7 +219,10 @@ for (const id of ['gpu', 'model', 'language', 'task']) {
 	$(id).addEventListener('change', () => {
 		store.set(id, id === 'gpu' ? $(id).checked : $(id).value);
 		log(`setting ${id} → ${id === 'gpu' ? $(id).checked : $(id).value}`);
+		if (id === 'model') syncTask();
 		if (id === 'gpu' || id === 'model') loadModel();
+		if (id === 'task') prepareTranslation();
+		if (id === 'language') resetDetection();
 	});
 }
 
@@ -219,6 +258,13 @@ function segmentEl(seg, i) {
 		save();
 	});
 	p.append(time, span);
+	if (seg.via) {
+		// The English it was translated from.
+		const via = document.createElement('small');
+		via.className = 'via';
+		via.textContent = seg.via;
+		p.append(via);
+	}
 	return p;
 }
 
@@ -274,7 +320,7 @@ function unloop(text) {
 	return text.replace(/(.{1,40}?)(?:\s*\1){2,}/gsu, '$1 $1').trim();
 }
 
-function addSegment(text, start, end) {
+function addSegment(text, start, end, via = '') {
 	const raw = text;
 	text = unloop(text);
 	if (text !== raw.trim()) log('repeated words removed from a piece', 'warn');
@@ -282,7 +328,7 @@ function addSegment(text, start, end) {
 		if (text) log(`dropped a phantom sentence: "${text.slice(0, 60)}"`, 'warn');
 		return;
 	}
-	segments.push({ start, end, text });
+	segments.push(via ? { start, end, text, via } : { start, end, text });
 	save();
 	const box = $('transcript');
 	const el = segmentEl(segments[segments.length - 1], segments.length - 1);
@@ -360,7 +406,7 @@ function loadModel() {
 	started = true;
 	const key = `${$('model').value}:${$('gpu').checked}`;
 	if (key === wanted) {
-		if (!ready) showLoader();
+		if (!ready && !quick) showLoader();
 		return;
 	}
 	wanted = key;
@@ -368,14 +414,14 @@ function loadModel() {
 	loadStart = performance.now();
 	log(`loading model ${$('model').value} (${$('gpu').checked ? 'GPU wanted' : 'CPU'})`);
 	resetLoadSteps();
-	showLoader();
+	if (!quick) showLoader();
 	worker.postMessage({
 		type: 'load',
 		model: $('model').value,
 		gpu: $('gpu').checked,
 		local: qp.has('localmodels'),
 		// Our copy of the models, next to this app on the same site.
-		mirrors: ['', '-small', '-turbo'].map((x) => new URL(`../private-transcriber-models${x}/`, location.href).href),
+		mirrors: ['', '-small', '-turbo', '-translate', '-translate-2'].map((x) => new URL(`../private-transcriber-models${x}/`, location.href).href),
 		useMirror: store.get('mirror', '') === '1',
 	});
 }
@@ -496,7 +542,36 @@ function modelDetail() {
 	return t('wModel', { m, mb: SIZES[m][gpu ? 1 : 0], d: gpu ? t('gpuName') : t('cpuName') });
 }
 
+// What a finished welcome found, so later visits of the same version go
+// straight to the app while the model loads from the browser's cache.
+let quick = false;
+function setupKey() { return `${VERSION}:${$('model').value}:${$('gpu').checked}`; }
+function saveSetup() {
+	const steps = {};
+	for (const li of document.querySelectorAll('#steps li')) steps[li.dataset.step] = li.querySelector('small').textContent;
+	store.set('setup', JSON.stringify({ key: setupKey(), steps }));
+}
+function knownSetup() {
+	try {
+		const s = JSON.parse(store.get('setup', 'null'));
+		return s && s.key === setupKey() && typeof WebAssembly === 'object' && !qp.has('welcome') ? s : null;
+	} catch {
+		return null;
+	}
+}
+
 async function welcome() {
+	const setup = knownSetup();
+	if (setup) {
+		// Same version, same model, done before: skip the checks.
+		quick = true;
+		log('setup already done for this version and model: straight to the app');
+		for (const name of ['browser', 'gpu', 'cpu', 'model']) step(name, 'done', setup.steps[name] || '');
+		setStatus(t('wQuick'));
+		if (swReady) await Promise.race([swReady, pause(4000)]);
+		loadModel();
+		return;
+	}
 	$('ld-title').textContent = t('wTitle');
 	loaderNote();
 	showLoader();
@@ -545,6 +620,7 @@ async function welcome() {
 	}
 	if (!adapter && $('gpu').checked) {
 		$('gpu').checked = false;
+		store.set('gpu', false);
 		log('graphics card not usable: running on the processor');
 	}
 	// 3. Processor and memory
@@ -616,6 +692,12 @@ worker.onmessage = (e) => {
 	} else if (m.type === 'progress') {
 		setProgress(m.progress);
 		setStatus(t('downloading', { p: Math.floor(m.progress), mb: Math.round(m.total / 1e6) }));
+		if (quick && !allIn && m.progress < 90 && performance.now() - loadStart > 2500) {
+			// Not in the cache after all: show what is happening.
+			quick = false;
+			log('model not in the cache: showing the welcome screen', 'warn');
+			showLoader();
+		}
 		if (!allIn) {
 			$('ld-fill').style.width = `${m.progress}%`;
 			$('ld-bytes').textContent = `${Math.floor(m.progress)} % · ${mb(m.loaded)} / ${mb(m.total)} MB`;
@@ -647,6 +729,7 @@ worker.onmessage = (e) => {
 	} else if (m.type === 'loadfail') {
 		log(`model load failed: ${m.message}`, 'error');
 		if (m.hint) failHint = m.hint;
+		quick = false;
 		if (m.hint === 'notMirrored') {
 			// Hugging Face is blocked and our copy stops at small.
 			log('Hugging Face blocked and this model has no copy: switching to small', 'warn');
@@ -685,7 +768,11 @@ worker.onmessage = (e) => {
 		setProgress(null);
 		readyText = t('ready', { m: m.model, d: m.device === 'webgpu' ? t('gpuName') : t('cpuName') });
 		// Let the ticked list be seen, then step aside.
-		setTimeout(hideLoader, pendingMic ? 300 : 1400);
+		if (quick) hideLoader();
+		else setTimeout(hideLoader, pendingMic ? 300 : 1400);
+		quick = false;
+		saveSetup();
+		prepareTranslation();
 		if (pendingMic) {
 			pendingMic = false;
 			beginCapture();
@@ -702,8 +789,9 @@ worker.onmessage = (e) => {
 			speed = speed === null ? ratio : speed * 0.7 + ratio * 0.3;
 			log(`${job.final ? 'piece' : 'draft'} ${(job.audio.length / SR).toFixed(1)} s → ${Math.round(m.ms)} ms (×${ratio.toFixed(2)}), ${m.text.length} chars, ${queue.length} waiting`);
 		}
+		if (m.detected) noteDetection(m.detected, job);
 		if (job?.final) {
-			addSegment(m.text, job.start, job.end);
+			addSegment(m.text, job.start, job.end, m.via);
 			if (job.serial === draftSerial || !recording) dropDraft();
 			if (job.file) {
 				fileDone++;
@@ -717,6 +805,17 @@ worker.onmessage = (e) => {
 		}
 		if (!job?.file || fileTotal) idleStatus();
 		pump();
+	} else if (m.type === 'mtprogress') {
+		setProgress(m.progress);
+		setStatus(t('mtLoading', { l: langName(m.target), p: Math.floor(m.progress) }));
+	} else if (m.type === 'mtready') {
+		log(`translation into ${m.target} ready`);
+		setProgress(null);
+		idleStatus();
+	} else if (m.type === 'mterror') {
+		log(`translation model failed: ${m.message}`, 'error');
+		setProgress(null);
+		setStatus(t('mtFailed', { l: langName(m.target), e: m.message }));
 	} else if (m.type === 'error') {
 		log(`transcription error: ${m.message}`, 'error');
 		busy = false;
@@ -727,13 +826,61 @@ worker.onmessage = (e) => {
 	}
 };
 
+// --- Spoken language detection -------------------------------------------
+// With "detect automatically", the probabilities of each piece add up until
+// one language clearly leads; it then holds until the microphone stops or a
+// new file comes. Unsure pieces lean towards the leader so far, then towards
+// the browser's language.
+let heard = null; // { sums: {code: p}, n, lang, share, locked }
+const browserLang = (navigator.language || 'en').slice(0, 2).toLowerCase();
+function resetDetection() {
+	heard = null;
+	$('langchip').hidden = true;
+}
+function spokenLanguage() {
+	const chosen = $('language').value;
+	if (chosen !== 'auto') return chosen;
+	return heard?.locked ? heard.lang : 'auto';
+}
+function preferred() {
+	return [...new Set([heard?.lang, browserLang].filter(Boolean))];
+}
+function noteDetection(top5, job) {
+	const secs = job ? job.audio.length / SR : 0;
+	log(`language heard on ${secs.toFixed(1)} s: ${top5.map(([c, p]) => `${c} ${(p * 100).toFixed(0)} %`).join(', ')}`);
+	if (heard?.locked || secs < 1.5) return;
+	heard ??= { sums: {}, n: 0 };
+	for (const [c, p] of top5) heard.sums[c] = (heard.sums[c] || 0) + p * secs;
+	heard.n++;
+	const total = Object.values(heard.sums).reduce((x, y) => x + y, 0);
+	const [lang, sum] = Object.entries(heard.sums).sort((x, y) => y[1] - x[1])[0];
+	heard.lang = lang;
+	heard.share = sum / total;
+	if ((heard.n >= 1 && top5[0][1] >= 0.8 && top5[0][0] === lang && secs >= 2) || (heard.n >= 3 && heard.share >= 0.5)) {
+		heard.locked = true;
+		log(`language settled: ${lang}`);
+	}
+	$('langchip').hidden = false;
+	$('langchip').textContent = t('detected', { l: langName(lang), p: Math.round(heard.share * 100) });
+}
+
+// --- Translation model ------------------------------------------------------
+function prepareTranslation() {
+	const target = $('task').value;
+	if (!target || target === 'en') return;
+	log(`preparing translation into ${target}`);
+	setStatus(t('mtLoading', { l: langName(target), p: 0 }));
+	worker.postMessage({ type: 'loadmt', target });
+}
+
 function send(job) {
 	const id = ++jobId;
 	jobs.set(id, job);
 	busy = true;
 	// Copy: the transcript keeps no audio, the worker gets its own buffer.
 	const audio = job.audio.slice();
-	worker.postMessage({ type: 'run', id, audio, language: $('language').value, task: $('task').value }, [audio.buffer]);
+	job.language = spokenLanguage();
+	worker.postMessage({ type: 'run', id, audio, language: job.language, target: $('task').value, draft: !job.final, prefer: preferred() }, [audio.buffer]);
 }
 
 let lastDraft = 0;
@@ -927,11 +1074,14 @@ async function startMic() {
 		return;
 	}
 	log(`microphone granted: ${stream.getAudioTracks()[0]?.label || 'unnamed'}`);
+	resetDetection();
 	if (!ready) {
 		// Listen only once the model can keep up; the loading screen says so.
 		pendingMic = true;
 		loaderNote();
+		quick = false;
 		loadModel();
+		showLoader();
 		return;
 	}
 	beginCapture();
@@ -994,6 +1144,7 @@ let fileTotal = 0, fileDone = 0;
 
 async function readFile(file) {
 	started = true;
+	resetDetection();
 	setStatus(t('reading'));
 	loadModel();
 	let samples;

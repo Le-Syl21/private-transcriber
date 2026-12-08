@@ -20,9 +20,16 @@ is no server, no account, nothing to install.
 - **Files too**: drop an audio or video file to transcribe it.
 - **Fix and export**: click any word to correct it, then copy the text or
   save it as TXT, SRT or VTT subtitles.
+- **Language detection**: the spoken language is recognised by Whisper
+  itself, or can be set by hand.
+- **Translation**: into English by Whisper, and into French, German, Spanish,
+  Italian, Dutch, Russian, Ukrainian, Arabic or Chinese through English with
+  an OPUS-MT model (about 110 MB, fetched when first chosen), still on the
+  device. The turbo model cannot translate.
 - **Welcome screen**: it checks the browser, graphics card, processor and
   memory, picks the model that suits the machine and downloads it, ticking
-  each step as it goes.
+  each step as it goes. Later visits of the same version go straight to the
+  app while the model loads from the cache.
 - **Offline**: the first time, the speech model (Whisper) is downloaded from
   Hugging Face and kept by your browser. After that the app works without a
   connection, and it can be installed like an app.
@@ -44,8 +51,12 @@ is no server, no account, nothing to install.
 What goes over the network, once: the app itself, the model files
 (huggingface.co), and Transformers.js with its ONNX Runtime engine
 (cdn.jsdelivr.net). Where Hugging Face is blocked (company networks), the
-tiny, base and small models come from our copy on GitHub Pages instead
-([private-transcriber-models](https://github.com/Le-Syl21/private-transcriber-models)). The audio
+models come from our copies on GitHub Pages instead
+([tiny and base](https://github.com/Le-Syl21/private-transcriber-models),
+[small](https://github.com/Le-Syl21/private-transcriber-models-small),
+[turbo](https://github.com/Le-Syl21/private-transcriber-models-turbo),
+translation [1](https://github.com/Le-Syl21/private-transcriber-models-translate)
+and [2](https://github.com/Le-Syl21/private-transcriber-models-translate-2)). The audio
 and the transcript stay on your device; the transcript is kept in your
 browser's storage until you press Clear.
 
@@ -78,9 +89,17 @@ ton appareil : pas de serveur, pas de compte, rien à installer.
 - **Fichiers aussi** : dépose un fichier audio ou vidéo pour le transcrire.
 - **Corriger et exporter** : clique sur un mot pour le corriger, puis copie
   le texte ou enregistre-le en TXT, ou en sous-titres SRT ou VTT.
+- **Détection de la langue** : Whisper reconnaît la langue parlée, ou on la
+  choisit à la main.
+- **Traduction** : en anglais par Whisper, et en français, allemand, espagnol,
+  italien, néerlandais, russe, ukrainien, arabe ou chinois en passant par
+  l'anglais avec un modèle OPUS-MT (environ 110 Mo, téléchargé au premier
+  choix), toujours sur l'appareil. Le modèle turbo ne sait pas traduire.
 - **Écran d'accueil** : il vérifie le navigateur, la carte graphique, le
   processeur et la mémoire, choisit le modèle adapté à la machine et le
-  télécharge, en cochant chaque étape au fur et à mesure.
+  télécharge, en cochant chaque étape au fur et à mesure. Les visites
+  suivantes de la même version vont directement dans l'appli pendant que le
+  modèle se charge depuis le cache.
 - **Hors ligne** : la première fois, le modèle de reconnaissance (Whisper)
   est téléchargé depuis Hugging Face et gardé par ton navigateur. Ensuite
   l'appli marche sans connexion, et peut s'installer comme une application.
@@ -105,7 +124,9 @@ du modèle (huggingface.co), et Transformers.js avec son moteur ONNX Runtime
 les modèles viennent de nos copies sur GitHub Pages
 ([tiny et base](https://github.com/Le-Syl21/private-transcriber-models),
 [small](https://github.com/Le-Syl21/private-transcriber-models-small),
-[turbo](https://github.com/Le-Syl21/private-transcriber-models-turbo)).
+[turbo](https://github.com/Le-Syl21/private-transcriber-models-turbo),
+traduction [1](https://github.com/Le-Syl21/private-transcriber-models-translate)
+et [2](https://github.com/Le-Syl21/private-transcriber-models-translate-2)).
 L'audio et la transcription restent sur ton appareil ; la transcription est
 gardée dans le stockage du navigateur jusqu'à ce que tu cliques sur Effacer.
 
@@ -122,6 +143,7 @@ Private Transcriber repose sur le travail d'autres personnes ; merci à elles.
 
 - [Whisper](https://github.com/openai/whisper): Alec Radford and the OpenAI team (MIT)
 - [Transformers.js](https://github.com/huggingface/transformers.js): Joshua Lochner (Xenova) and Hugging Face (Apache 2.0)
+- [OPUS-MT](https://huggingface.co/Helsinki-NLP): Jörg Tiedemann and the Helsinki-NLP team, trained with Marian NMT on OPUS data (Apache 2.0, CC BY 4.0)
 - [ONNX Runtime Web](https://onnxruntime.ai/): Microsoft and contributors (MIT)
 - [onnx-community](https://huggingface.co/onnx-community) for the ONNX conversions, and the Hugging Face Hub for hosting them
 - [WebGPU](https://www.w3.org/TR/webgpu/), [WebAssembly](https://webassembly.org/) and the Web Audio API: the W3C groups and browser teams

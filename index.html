@@ -23,6 +23,7 @@
 			<span id="mic-label" data-i18n="start">Start</span>
 		</button>
 		<p id="status" class="status" role="status" aria-live="polite"></p>
+		<p id="langchip" class="langchip" hidden></p>
 		<div id="bar" class="progress" hidden><div></div></div>
 	</section>
 
@@ -43,6 +44,7 @@
 		<div class="grid">
 			<label><span data-i18n="language">Spoken language</span>
 				<select id="language">
+					<option value="auto" data-i18n="auto">Detect automatically</option>
 					<option value="fr">Français</option>
 					<option value="en">English</option>
 					<option value="de">Deutsch</option>
@@ -69,10 +71,8 @@
 				</select>
 			</label>
 			<label><span data-i18n="task">Output</span>
-				<select id="task">
-					<option value="transcribe" data-i18n="t_same">Same language as spoken</option>
-					<option value="translate" data-i18n="t_en">Translate into English</option>
-				</select>
+				<select id="task"></select>
+				<small id="task-note" class="hint" hidden></small>
 			</label>
 			<label class="check"><input type="checkbox" id="gpu"> <span data-i18n="gpu">Use the graphics card (WebGPU)</span></label>
 		</div>
@@ -101,6 +101,7 @@
 	<ul class="thanks">
 		<li><a href="https://github.com/openai/whisper">Whisper</a> <span data-i18n="tWhisper">, the speech recognition model, by Alec Radford and the OpenAI team (MIT licence)</span></li>
 		<li><a href="https://github.com/huggingface/transformers.js">Transformers.js</a> <span data-i18n="tTjs">, which runs the model in the browser, by Joshua Lochner (Xenova) and Hugging Face (Apache 2.0)</span></li>
+		<li><a href="https://huggingface.co/Helsinki-NLP">OPUS-MT</a> <span data-i18n="tOpus">, the translation models, by Jörg Tiedemann and the Helsinki-NLP team, trained with Marian NMT on OPUS data (Apache 2.0, CC BY 4.0)</span></li>
 		<li><a href="https://onnxruntime.ai/">ONNX Runtime Web</a> <span data-i18n="tOrt">, the engine underneath, by Microsoft and its contributors (MIT)</span></li>
 		<li><a href="https://huggingface.co/onnx-community">onnx-community</a> <span data-i18n="tOnnx">, for converting Whisper to ONNX, and the Hugging Face Hub for hosting the models</span></li>
 		<li><a href="https://www.w3.org/TR/webgpu/">WebGPU</a>, <a href="https://webassembly.org/">WebAssembly</a> <span data-i18n="tWeb">and the Web Audio API: the W3C groups and browser teams who made the graphics card, near-native speed and the microphone reachable from a web page</span></li>
