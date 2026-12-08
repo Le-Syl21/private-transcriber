@@ -27,6 +27,13 @@ const TEXT = {
 		failed: 'Something went wrong: {e}', copied: 'Copied to the clipboard', confirmClear: 'Delete the whole transcript?',
 		reading: 'Reading the file…', fileDone: 'File done', fileBad: 'This file could not be read as audio.',
 		filePart: 'File: {d} of {t} pieces',
+		ldTitle: 'Getting Whisper {m} ready', ldDownload: 'Downloading the model (only the first time)',
+		ldCompile: 'Preparing the model on the {d}', ldWarmup: 'First trial run of the model',
+		ldRetry: 'Connection lost on {f}: trying again ({n}/4)…', ldFailed: 'The model could not be loaded: {e}',
+		ldAgainIn: 'Trying again in a few seconds…', ldAgain: 'Try again', ldHide: 'Continue in the background',
+		ldNote: 'Only the model is downloaded; your audio is never sent anywhere.',
+		ldMic: 'The microphone starts as soon as the model is ready.', ldWaiting: '{n} piece(s) waiting, written once the model is ready.',
+		ldFrom: 'from the cache', ldCancel: 'Cancel',
 	},
 	fr: {
 		local: '100 % sur ton appareil', start: 'Démarrer', stop: 'Arrêter', copy: 'Copier', clear: 'Effacer',
@@ -45,6 +52,13 @@ const TEXT = {
 		failed: 'Il y a eu un problème : {e}', copied: 'Copié dans le presse-papiers', confirmClear: 'Effacer toute la transcription ?',
 		reading: 'Lecture du fichier…', fileDone: 'Fichier terminé', fileBad: 'Ce fichier ne peut pas être lu comme de l’audio.',
 		filePart: 'Fichier : {d} sur {t} morceaux',
+		ldTitle: 'Préparation de Whisper {m}', ldDownload: 'Téléchargement du modèle (la première fois seulement)',
+		ldCompile: 'Préparation du modèle sur {d}', ldWarmup: 'Premier essai du modèle',
+		ldRetry: 'Connexion perdue sur {f} : nouvel essai ({n}/4)…', ldFailed: 'Le modèle n\u2019a pas pu être chargé : {e}',
+		ldAgainIn: 'Nouvel essai dans quelques secondes…', ldAgain: 'Réessayer', ldHide: 'Continuer en arrière-plan',
+		ldNote: 'Seul le modèle est téléchargé ; ton audio n\u2019est jamais envoyé nulle part.',
+		ldMic: 'Le micro démarre dès que le modèle est prêt.', ldWaiting: '{n} morceau(x) en attente, écrits dès que le modèle est prêt.',
+		ldFrom: 'depuis le cache', ldCancel: 'Annuler',
 	},
 };
 const LANG = (navigator.language || 'en').toLowerCase().startsWith('fr') ? 'fr' : 'en';
@@ -243,26 +257,112 @@ const queue = []; // final pieces waiting: {audio, start, end, file}
 let jobId = 0;
 const jobs = new Map(); // id -> job sent
 
+let started = false; // something was asked of the model this visit
+let loadTries = 0;
+let pendingMic = false; // microphone granted, waiting for the model
+
 function loadModel() {
+	started = true;
 	const key = `${$('model').value}:${$('gpu').checked}`;
-	if (key === wanted) return;
+	if (key === wanted) {
+		if (!ready) showLoader();
+		return;
+	}
 	wanted = key;
 	ready = false;
+	showLoader();
 	worker.postMessage({ type: 'load', model: $('model').value, gpu: $('gpu').checked, local: qp.has('localmodels') });
 }
 
+// --- Loading screen -------------------------------------------------------
+
+let loaderHidden = false; // the visitor chose to wait in the background
+let device = 'wasm';
+function showLoader() {
+	$('ld-title').textContent = t('ldTitle', { m: $('model').value });
+	$('ld-hide').textContent = pendingMic ? t('ldCancel') : t('ldHide');
+	$('ld-retry').textContent = t('ldAgain');
+	loaderNote();
+	if (!loaderHidden) $('loader').hidden = false;
+}
+function hideLoader() { $('loader').hidden = true; }
+function loaderNote() {
+	$('ld-note').textContent = queue.length ? t('ldWaiting', { n: queue.length }) : pendingMic ? t('ldMic') : t('ldNote');
+}
+function loaderTask(text, busyBar) {
+	$('ld-task').textContent = text;
+	$('ld-fill').parentElement.classList.toggle('busy', !!busyBar);
+}
+const mb = (b) => (b / 1e6).toFixed(b < 1e7 ? 1 : 0);
+$('ld-hide').onclick = () => {
+	if (pendingMic) {
+		pendingMic = false;
+		stream?.getTracks().forEach((tr) => tr.stop());
+		stream = null;
+	}
+	loaderHidden = true;
+	hideLoader();
+};
+$('ld-retry').onclick = () => {
+	loadTries = 0;
+	$('ld-retry').hidden = true;
+	loadModel();
+};
+
 worker.onmessage = (e) => {
 	const m = e.data;
-	if (m.type === 'progress') {
+	if (m.type === 'stage') {
+		device = m.device;
+		$('ld-retry').hidden = true;
+		if (m.stage === 'download') {
+			loaderTask(t('ldDownload'), false);
+			$('ld-fill').style.width = '0%';
+			$('ld-file').textContent = '';
+			$('ld-bytes').textContent = '';
+		} else {
+			loaderTask(t('ldWarmup'), true);
+			setStatus(t('warming'));
+			setProgress(null);
+		}
+	} else if (m.type === 'progress') {
 		setProgress(m.progress);
 		setStatus(t('downloading', { p: Math.floor(m.progress), mb: Math.round(m.total / 1e6) }));
-	} else if (m.type === 'warming') {
+		$('ld-fill').style.width = `${m.progress}%`;
+		$('ld-bytes').textContent = `${Math.floor(m.progress)} % · ${mb(m.loaded)} / ${mb(m.total)} MB`;
+		if (m.progress >= 99.9) {
+			// Files are in; building the model on the device takes a moment.
+			loaderTask(t('ldCompile', { d: device === 'webgpu' ? t('gpuName') : t('cpuName') }), true);
+			$('ld-file').textContent = '';
+		}
+	} else if (m.type === 'file') {
+		if (!m.done) $('ld-file').textContent = `${m.file.split('/').pop()} · ${mb(m.loaded)} / ${mb(m.total)} MB`;
+	} else if (m.type === 'retry') {
+		loaderTask(t('ldRetry', { f: m.file, n: m.attempt }), true);
+	} else if (m.type === 'loadfail') {
+		wanted = '';
+		ready = false;
 		setProgress(null);
-		setStatus(t('warming'));
+		loaderHidden = false;
+		showLoader();
+		loaderTask(t('ldFailed', { e: m.message }), false);
+		setStatus(t('ldFailed', { e: m.message }));
+		if (++loadTries < 3) {
+			$('ld-note').textContent = t('ldAgainIn');
+			setTimeout(loadModel, 3000 * loadTries);
+		} else {
+			$('ld-retry').hidden = false;
+		}
 	} else if (m.type === 'ready') {
 		ready = true;
+		loadTries = 0;
+		loaderHidden = false;
+		hideLoader();
 		setProgress(null);
 		readyText = t('ready', { m: m.model, d: m.device === 'webgpu' ? t('gpuName') : t('cpuName') });
+		if (pendingMic) {
+			pendingMic = false;
+			beginCapture();
+		}
 		idleStatus();
 		pump();
 	} else if (m.type === 'result') {
@@ -485,6 +585,8 @@ class Resampler {
 }
 
 async function startMic() {
+	started = true;
+	if (pendingMic) return;
 	try {
 		stream = await navigator.mediaDevices.getUserMedia({
 			audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -493,7 +595,19 @@ async function startMic() {
 		setStatus(t('noMic'));
 		return;
 	}
-	loadModel();
+	if (!ready) {
+		// Listen only once the model can keep up; the loading screen says so.
+		pendingMic = true;
+		loaderHidden = false;
+		loadModel();
+		showLoader();
+		return;
+	}
+	beginCapture();
+}
+
+async function beginCapture() {
+	if (!stream) return;
 	ctx = new AudioContext();
 	await ctx.audioWorklet.addModule(new URL('./recorder-worklet.js', import.meta.url));
 	const src = ctx.createMediaStreamSource(stream);
@@ -546,6 +660,7 @@ $('mic').onclick = () => (recording ? stopMic() : startMic());
 let fileTotal = 0, fileDone = 0;
 
 async function readFile(file) {
+	started = true;
 	setStatus(t('reading'));
 	loadModel();
 	let samples;
@@ -571,6 +686,7 @@ async function readFile(file) {
 	cutter.flush();
 	fileTotal += pieces.length;
 	queue.push(...pieces);
+	if (!ready) loaderNote();
 	idleStatus();
 	pump();
 }
@@ -603,9 +719,15 @@ render();
 // several threads (see sw.js).
 if ('serviceWorker' in navigator) {
 	navigator.serviceWorker.register('sw.js').then(() => {
+		// First visit: one reload makes the page cross-origin isolated (faster
+		// CPU path). Never while the visitor is already doing something: it
+		// would cut the downloads; the next visit is isolated anyway.
 		if (!crossOriginIsolated && navigator.serviceWorker.controller === null && !sessionStorage.getItem('pt.reloaded')) {
-			sessionStorage.setItem('pt.reloaded', '1');
-			navigator.serviceWorker.ready.then(() => location.reload());
+			navigator.serviceWorker.ready.then(() => {
+				if (started) return;
+				sessionStorage.setItem('pt.reloaded', '1');
+				location.reload();
+			});
 		}
 	});
 }

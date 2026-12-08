@@ -6,6 +6,24 @@ import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transfo
 env.allowLocalModels = false;
 env.useBrowserCache = true;
 
+// Networks hiccup (and a page can be busy elsewhere): retry each download
+// a few times, waiting a little longer each time, before giving up.
+const plainFetch = fetch.bind(self);
+env.fetch = async (url, init) => {
+	const waits = [1000, 2500, 5000, 10000];
+	for (let attempt = 0; ; attempt++) {
+		try {
+			const res = await plainFetch(url, init);
+			if ((res.status >= 500 || res.status === 429) && attempt < waits.length) throw new Error(`HTTP ${res.status}`);
+			return res;
+		} catch (err) {
+			if (attempt >= waits.length) throw err;
+			postMessage({ type: 'retry', file: String(url).split('/').pop(), attempt: attempt + 1 });
+			await new Promise((r) => setTimeout(r, waits[attempt]));
+		}
+	}
+};
+
 // Model presets. WebGPU prefers a full-precision encoder and a 4-bit
 // decoder; the CPU (WASM) path is fastest with 8-bit weights.
 const MODELS = {
@@ -45,9 +63,15 @@ async function load(name, wantGpu) {
 	}
 	const preset = MODELS[name] ?? MODELS.base;
 	device = wantGpu && (await hasWebGPU()) ? 'webgpu' : 'wasm';
+	postMessage({ type: 'stage', stage: 'download', device });
+	// Overall progress plus the file being fetched right now.
 	const progress_callback = (p) => {
 		if (p.status === 'progress_total') {
 			postMessage({ type: 'progress', progress: p.progress, loaded: p.loaded, total: p.total });
+		} else if (p.status === 'progress' && p.file) {
+			postMessage({ type: 'file', file: p.file, loaded: p.loaded, total: p.total });
+		} else if (p.status === 'done' && p.file) {
+			postMessage({ type: 'file', file: p.file, done: true });
 		}
 	};
 	try {
@@ -67,7 +91,7 @@ async function load(name, wantGpu) {
 		});
 	}
 	// Warm up once so the first real sentence is not slow.
-	postMessage({ type: 'warming' });
+	postMessage({ type: 'stage', stage: 'warmup', device });
 	await asr(new Float32Array(16000), { language: 'en' });
 	loaded = key;
 	postMessage({ type: 'ready', model: name, device });
@@ -99,9 +123,14 @@ self.onmessage = (e) => {
 		try {
 			if (msg.type === 'load') {
 				self.__local = !!msg.local;
-				await load(msg.model, msg.gpu);
-			}
-			else if (msg.type === 'run') await run(msg);
+				try {
+					await load(msg.model, msg.gpu);
+				} catch (err) {
+					asr = null;
+					loaded = '';
+					postMessage({ type: 'loadfail', message: String(err?.message || err) });
+				}
+			} else if (msg.type === 'run') await run(msg);
 		} catch (err) {
 			postMessage({ type: 'error', id: msg.id, message: String(err?.message || err) });
 		}

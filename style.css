@@ -27,6 +27,8 @@
 
 * { box-sizing: border-box; }
 
+[hidden] { display: none !important; }
+
 html, body { margin: 0; }
 
 body {
@@ -254,6 +256,76 @@ main {
 
 .foot a { color: inherit; }
 
+/* Loading screen: what is being fetched or prepared, and how far along. */
+.loader {
+	position: fixed;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 16px;
+	background: color-mix(in srgb, var(--bg) 88%, transparent);
+	backdrop-filter: blur(6px);
+	z-index: 10;
+}
+
+.ld-card {
+	width: min(480px, 100%);
+	background: var(--surface);
+	border: 1px solid var(--line);
+	border-radius: 16px;
+	padding: 24px 24px 18px;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.ld-card h2 { margin: 0; font-size: 1.15rem; }
+
+.ld-task { margin: 0; color: var(--ink); }
+
+.ld-bar { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
+
+.ld-bar div { height: 100%; width: 0; background: var(--ready); transition: width 0.25s; }
+
+.ld-bar.busy div {
+	width: 35% !important;
+	animation: sweep 1.3s ease-in-out infinite;
+}
+
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+
+.ld-row {
+	margin: 0;
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	font-size: 0.85rem;
+	color: var(--muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.ld-row { flex-direction: column; gap: 2px; }
+
+.ld-row span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ld-note { margin: 4px 0 0; font-size: 0.85rem; color: var(--muted); }
+
+.ld-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+
+.ld-actions button {
+	border: 1px solid var(--line);
+	background: transparent;
+	border-radius: 8px;
+	padding: 6px 14px;
+	cursor: pointer;
+}
+
+.ld-actions button#ld-retry { background: var(--ready); border-color: var(--ready); color: #fff; }
+
+.ld-actions .quiet { color: var(--muted); }
+
 @media (prefers-reduced-motion: reduce) {
-	.mic-btn, .progress div { transition: none; }
+	.mic-btn, .progress div, .ld-bar div { transition: none; }
+	.ld-bar.busy div { animation: none; width: 100% !important; opacity: 0.5; }
 }
