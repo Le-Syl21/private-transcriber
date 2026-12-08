@@ -5,7 +5,7 @@
 const SR = 16000; // Whisper's sample rate
 const FRAME = 480; // 30 ms analysis frames
 const $ = (id) => document.getElementById(id);
-const VERSION = '0.4.0';
+const VERSION = '0.4.1';
 
 // ---------------------------------------------------------------------------
 // Log: everything the app does, readable from the footer and the loading
@@ -75,6 +75,7 @@ const TEXT = {
 		sBrowser: 'Browser', sGpu: 'Graphics card', sCpu: 'Processor and memory', sModel: 'Model for this machine',
 		sDownload: 'Download (first time only)', sPrepare: 'Preparing the model', sWarmup: 'First trial run',
 		wBrowserOk: 'compatible', wBrowserBad: 'missing: {x}. Try a recent Chrome, Edge, Firefox or Safari.',
+		wNoJit: 'WebAssembly is switched off because the browser\u2019s JavaScript optimizer (V8) is disabled, often by a company policy. Allow this site in chrome://settings/content/v8 (or edge://settings/content/v8) if you may; chrome://policy shows whether DefaultJavaScriptJitSetting blocks it. Otherwise try another browser, such as Firefox.',
 		wGpuYes: 'available', wGpuNo: 'none usable: the processor will do the work', wGpuTesting: 'testing…',
 		wGpuNoAdapter: 'WebGPU offers no adapter: the processor will do the work', wGpuNoWebgpu: 'this browser has no WebGPU: the processor will do the work',
 		wGpuSoftware: 'emulated in software, not really available: the processor will do the work',
@@ -124,6 +125,7 @@ const TEXT = {
 		sBrowser: 'Navigateur', sGpu: 'Carte graphique', sCpu: 'Processeur et mémoire', sModel: 'Modèle adapté à ta machine',
 		sDownload: 'Téléchargement (la première fois seulement)', sPrepare: 'Préparation du modèle', sWarmup: 'Premier essai',
 		wBrowserOk: 'compatible', wBrowserBad: 'il manque : {x}. Essaie un Chrome, Edge, Firefox ou Safari récent.',
+		wNoJit: 'WebAssembly est coupé parce que l\u2019optimiseur JavaScript (V8) du navigateur est désactivé, souvent par une stratégie d\u2019entreprise. Autorise ce site dans chrome://settings/content/v8 (ou edge://settings/content/v8) si tu en as le droit ; chrome://policy indique si DefaultJavaScriptJitSetting le bloque. Sinon, essaie un autre navigateur, par exemple Firefox.',
 		wGpuYes: 'disponible', wGpuNo: 'aucune utilisable : le processeur fera le travail', wGpuTesting: 'test en cours…',
 		wGpuNoAdapter: 'WebGPU ne propose aucune carte : le processeur fera le travail', wGpuNoWebgpu: 'ce navigateur n\u2019a pas WebGPU : le processeur fera le travail',
 		wGpuSoftware: 'émulée par logiciel, pas vraiment disponible : le processeur fera le travail',
@@ -508,8 +510,11 @@ async function welcome() {
 	const brand = navigator.userAgentData?.brands?.find((b) => !/not.a.brand|chromium/i.test(b.brand));
 	const name = brand ? `${brand.brand} ${brand.version}` : (navigator.userAgent.match(/(Firefox|Edg|Chrome|Safari)\/[\d]+/)?.[0] || '').replace('/', ' ').replace('Edg', 'Edge');
 	if (missing.length) {
-		step('browser', 'fail', t('wBrowserBad', { x: missing.join(', ') }));
-		log(`browser lacks ${missing.join(', ')}`, 'error');
+		// A recent Chromium without WebAssembly runs without JIT: the V8
+		// optimizer is switched off, by the user or a company policy.
+		const jitless = missing[0] === 'WebAssembly' && !!navigator.userAgentData;
+		step('browser', 'fail', jitless ? t('wNoJit') : t('wBrowserBad', { x: missing.join(', ') }));
+		log(`browser lacks ${missing.join(', ')}${jitless ? ' (Chromium running without JIT: V8 optimizer disabled, see chrome://policy DefaultJavaScriptJitSetting and chrome://settings/content/v8)' : ''}`, 'error');
 		return;
 	}
 	step('browser', 'done', name || t('wBrowserOk'));
