@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Private Transcriber</title>
+<meta name="description" content="Speech to text that runs entirely in your browser. Your voice never leaves your device.">
+<meta name="theme-color" content="#10857f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+	<h1>Private Transcriber</h1>
+	<span class="badge" data-i18n="local">100 % on your device</span>
+</header>
+
+<main>
+	<section class="mic">
+		<button id="mic" class="mic-btn" aria-pressed="false">
+			<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
+			<span id="mic-label" data-i18n="start">Start</span>
+		</button>
+		<p id="status" class="status" role="status" aria-live="polite"></p>
+		<div id="bar" class="progress" hidden><div></div></div>
+	</section>
+
+	<section class="sheet">
+		<div class="tools">
+			<button id="copy" data-i18n="copy">Copy</button>
+			<button id="txt">TXT</button>
+			<button id="srt">SRT</button>
+			<button id="vtt">VTT</button>
+			<button id="clear" class="quiet" data-i18n="clear">Clear</button>
+		</div>
+		<div id="transcript" class="transcript" aria-live="polite"></div>
+		<p id="empty" class="empty" data-i18n="empty">Press the button and speak. The text shows up here, and you can fix any word by clicking on it.</p>
+	</section>
+
+	<details class="settings">
+		<summary data-i18n="settings">Settings and files</summary>
+		<div class="grid">
+			<label><span data-i18n="language">Spoken language</span>
+				<select id="language">
+					<option value="fr">Français</option>
+					<option value="en">English</option>
+					<option value="de">Deutsch</option>
+					<option value="es">Español</option>
+					<option value="it">Italiano</option>
+					<option value="pt">Português</option>
+					<option value="nl">Nederlands</option>
+					<option value="pl">Polski</option>
+					<option value="ru">Русский</option>
+					<option value="uk">Українська</option>
+					<option value="tr">Türkçe</option>
+					<option value="ar">العربية</option>
+					<option value="zh">中文</option>
+					<option value="ja">日本語</option>
+					<option value="ko">한국어</option>
+				</select>
+			</label>
+			<label><span data-i18n="model">Model</span>
+				<select id="model">
+					<option value="tiny" data-i18n="m_tiny">Tiny: 40 MB, fastest, rough</option>
+					<option value="base" data-i18n="m_base">Base: 80 MB, fast</option>
+					<option value="small" data-i18n="m_small">Small: 250 to 590 MB, accurate</option>
+					<option value="turbo" data-i18n="m_turbo">Turbo: 760 MB, best, needs a good GPU</option>
+				</select>
+			</label>
+			<label><span data-i18n="task">Output</span>
+				<select id="task">
+					<option value="transcribe" data-i18n="t_same">Same language as spoken</option>
+					<option value="translate" data-i18n="t_en">Translate into English</option>
+				</select>
+			</label>
+			<label class="check"><input type="checkbox" id="gpu"> <span data-i18n="gpu">Use the graphics card (WebGPU)</span></label>
+		</div>
+		<label id="drop" class="drop">
+			<input type="file" id="file" accept="audio/*,video/*" hidden>
+			<span data-i18n="file">Or drop an audio or video file here (or click to pick one)</span>
+		</label>
+		<p class="note" data-i18n="privacy">The first time, the model is downloaded from Hugging Face and kept by your browser; after that the app works offline. Your audio is never sent anywhere.</p>
+	</details>
+</main>
+
+<footer class="foot">
+	<a href="https://github.com/Le-Syl21/private-transcriber">GitHub</a>
+	<span>Whisper · Transformers.js</span>
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

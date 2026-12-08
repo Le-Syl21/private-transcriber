@@ -1,0 +1,11 @@
+{
+	"name": "Private Transcriber",
+	"short_name": "Transcriber",
+	"description": "Speech to text that runs entirely on your device.",
+	"start_url": "./",
+	"scope": "./",
+	"display": "standalone",
+	"background_color": "#edf0f3",
+	"theme_color": "#10857f",
+	"icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
