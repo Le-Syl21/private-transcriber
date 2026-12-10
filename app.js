@@ -5,7 +5,7 @@
 const SR = 16000; // Whisper's sample rate
 const FRAME = 480; // 30 ms analysis frames
 const $ = (id) => document.getElementById(id);
-const VERSION = '0.5.0';
+const VERSION = '0.5.1';
 
 // ---------------------------------------------------------------------------
 // Log: everything the app does, readable from the footer and the loading
@@ -79,6 +79,7 @@ const TEXT = {
 		wGpuYes: 'available', wGpuNo: 'none usable: the processor will do the work', wGpuTesting: 'testing…',
 		wGpuNoAdapter: 'WebGPU offers no adapter: the processor will do the work', wGpuNoWebgpu: 'this browser has no WebGPU: the processor will do the work',
 		wGpuSoftware: 'emulated in software, not really available: the processor will do the work',
+		wGpuMasked: '{x} or similar (the browser hides the exact model)',
 		wGpuNoBench: 'speed could not be measured', wGpuBench: 'working · memory ≈ {bw} GB/s · compute ≈ {tf} TFLOPS · half precision {f16}',
 		t_to: 'Translated into {l}', turboNoTranslate: 'Turbo cannot translate: pick small or a smaller model for that.',
 		detected: 'Language heard: {l} ({p} %)', mtLoading: 'Translation model ({l}): {p} %', mtFailed: 'Translation into {l} unavailable: {e}',
@@ -133,6 +134,7 @@ const TEXT = {
 		wGpuYes: 'disponible', wGpuNo: 'aucune utilisable : le processeur fera le travail', wGpuTesting: 'test en cours…',
 		wGpuNoAdapter: 'WebGPU ne propose aucune carte : le processeur fera le travail', wGpuNoWebgpu: 'ce navigateur n\u2019a pas WebGPU : le processeur fera le travail',
 		wGpuSoftware: 'émulée par logiciel, pas vraiment disponible : le processeur fera le travail',
+		wGpuMasked: '{x} ou équivalente (le navigateur masque le modèle exact)',
 		wGpuNoBench: 'vitesse impossible à mesurer', wGpuBench: 'fonctionne · mémoire ≈ {bw} Go/s · calcul ≈ {tf} TFLOPS · demi-précision {f16}',
 		t_to: 'Traduit en {l}', turboNoTranslate: 'Turbo ne sait pas traduire : choisis small ou plus petit pour ça.',
 		detected: 'Langue entendue : {l} ({p} %)', mtLoading: 'Modèle de traduction ({l}) : {p} %', mtFailed: 'Traduction en {l} indisponible : {e}',
@@ -435,6 +437,9 @@ let swReady = null; // settles once the service worker has decided
 let gpu = null; // results of the graphics card test
 
 // The card's marketing name, as WebGL reports it (WebGPU keeps it vague).
+// Firefox hides the real name behind a class of cards ("NVIDIA GeForce GTX
+// 980, or similar" for a recent GeForce): say so rather than pass it off as
+// the card.
 function glRenderer() {
 	try {
 		const gl = document.createElement('canvas').getContext('webgl');
@@ -445,8 +450,11 @@ function glRenderer() {
 			const parts = angle[1].split(', ');
 			r = parts.length > 1 ? parts[1] : parts[0];
 		}
-		r = r.replace(/\s*\(0x[0-9a-f]+\)/gi, '').replace(/\s+(Direct3D|OpenGL|Vulkan|Metal).*$/i, '').replace(/\/PCIe\/SSE2$/, '').replace(/, or similar$/, '');
-		return /swiftshader|llvmpipe|software/i.test(r) ? '' : r.trim();
+		r = r.replace(/\s*\(0x[0-9a-f]+\)/gi, '').replace(/\s+(Direct3D|OpenGL|Vulkan|Metal).*$/i, '').replace(/\/PCIe\/SSE2$/, '');
+		const masked = /, or similar$/.test(r);
+		r = r.replace(/, or similar$/, '').trim();
+		if (/swiftshader|llvmpipe|software/i.test(r)) return '';
+		return masked && r ? t('wGpuMasked', { x: r }) : r;
 	} catch {
 		return '';
 	}
@@ -683,7 +691,7 @@ worker.onmessage = (e) => {
 		log(`stage ${m.stage} on ${m.device} (${((performance.now() - loadStart) / 1000).toFixed(1)} s)`);
 		if (m.stage === 'warmup') {
 			if (!allIn) step('download', 'done', '');
-			step('prepare', 'done');
+			step('prepare', 'done', t('wOn', { d: m.device === 'webgpu' ? t('gpuName') : t('cpuName') }));
 			step('warmup', 'active', '');
 			$('ld-bar').hidden = true;
 			setStatus(t('warming'));
@@ -756,6 +764,13 @@ worker.onmessage = (e) => {
 		}
 	} else if (m.type === 'ready') {
 		log(`model ready: ${m.model} on ${m.device} in ${((performance.now() - loadStart) / 1000).toFixed(1)} s`);
+		if (m.device !== 'webgpu' && $('gpu').checked) {
+			// The card failed (loading or the trial run): next time, start on
+			// the processor directly; the settings can turn it back on.
+			$('gpu').checked = false;
+			store.set('gpu', false);
+			log('graphics card failed: the processor is used from now on (settings to try it again)', 'warn');
+		}
 		filesSeen.clear();
 		ready = true;
 		loadTries = 0;

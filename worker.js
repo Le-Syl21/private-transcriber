@@ -312,9 +312,27 @@ async function load(name, wantGpu) {
 			progress_callback,
 		});
 	}
-	// Warm up once so the first real sentence is not slow.
+	// Warm up once so the first real sentence is not slow. A graphics card
+	// can also fail only here, on its first real work (Firefox's experimental
+	// WebGPU on Linux loses the device: "Mapping WebGPU buffer failed:
+	// Context lost"): then the processor does the work.
 	postMessage({ type: 'stage', stage: 'warmup', device });
-	await asr(new Float32Array(16000), { language: 'en' });
+	try {
+		await asr(new Float32Array(16000), { language: 'en' });
+	} catch (err) {
+		if (device !== 'webgpu') throw err;
+		say(`GPU trial run failed (${err.message}); falling back to the CPU`, 'warn');
+		try { await asr.dispose?.(); } catch { /* the device is gone */ }
+		device = 'wasm';
+		postMessage({ type: 'stage', stage: 'download', device });
+		asr = await pipeline('automatic-speech-recognition', preset.id, {
+			device,
+			dtype: preset.cpu,
+			progress_callback,
+		});
+		postMessage({ type: 'stage', stage: 'warmup', device });
+		await asr(new Float32Array(16000), { language: 'en' });
+	}
 	loaded = key;
 	postMessage({ type: 'ready', model: name, device });
 }
